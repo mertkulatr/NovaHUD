@@ -1,0 +1,4 @@
+# Derlenmiş program: GitHub Releases'e yükleyin, depoya eklemeyin
+*.exe
+*.pdb
+*.txt

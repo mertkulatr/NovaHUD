@@ -1,67 +1,111 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Windows.Forms;
 
-namespace TufKeys
+namespace NovaHUD
 {
-    /// Geliştirme aracı: "TufKeys.exe --shots klasör" tüm gösterge stillerinin ve ayarlar
-    /// sayfalarının görüntülerini PNG olarak kaydeder (README ekran görüntüleri için).
+    /// Geliştirme aracı: "NovaHUD.exe --shots klasör" tüm görünümlerin, gösterge stillerinin ve
+    /// ayarlar sayfalarının görüntülerini PNG olarak kaydeder (README ekran görüntüleri için).
     static class Shots
     {
+        static readonly string[] SkinNames = { "gaming", "ofis", "xp", "win7", "macos" };
+        static readonly string[] ModeNames = { "ses", "mikrofon", "medya", "klavye", "fan" };
+
         public static void Run(string dir)
         {
             Directory.CreateDirectory(dir);
-            var cfg = new Settings();
             float sc = 1.5f;
+            var media = SampleMedia();
 
+            // görünüm x mod
+            var cells = new Bitmap[5, 5];
+            for (int s = 0; s < 5; s++)
+                for (int m = 0; m < 5; m++)
+                {
+                    var cfg = new Settings { Skin = s };
+                    cells[s, m] = Render(cfg, sc, r => Trigger(r, m, media), m == 2 ? 2.4f : 0.9f);
+                    cells[s, m].Save(Path.Combine(dir, SkinNames[s] + "-" + ModeNames[m] + ".png"), ImageFormat.Png);
+                }
+            // tek parça özet
+            int cw = 0, ch = 0;
+            foreach (var b in cells) { cw = Math.Max(cw, b.Width); ch = Math.Max(ch, b.Height); }
+            using (var sheet = new Bitmap(cw * 5, ch * 5))
+            {
+                using (var g = Graphics.FromImage(sheet))
+                {
+                    g.Clear(Color.FromArgb(30, 34, 44));
+                    for (int s = 0; s < 5; s++) for (int m = 0; m < 5; m++) g.DrawImage(cells[s, m], m * cw, s * ch);
+                }
+                sheet.Save(Path.Combine(dir, "_ozet.png"), ImageFormat.Png);
+            }
+            foreach (var b in cells) b.Dispose();
+
+            // Gaming stilleri
             string[] vol = { "cubuk", "led", "dairesel", "ekolayzer" };
-            for (int s = 0; s < 4; s++)
-            {
-                cfg.VolStyle = s;
-                Save(cfg, sc, dir, "ses-" + vol[s], r => r.ShowVolume(0.64f, false), 0.9f);
-            }
-            Save(cfg, sc, dir, "ses-sessiz", r => { r.ShowVolume(0.64f, false); }, 0.3f, r => r.ShowVolume(0.64f, true), 0.6f);
-
+            for (int i = 0; i < 4; i++)
+                Save(new Settings { VolStyle = i }, sc, dir, "ses-" + vol[i], r => r.ShowVolume(0.64f, false), 0.9f);
             string[] mic = { "nabiz", "glitch", "radar", "dalga" };
-            for (int s = 0; s < 4; s++)
+            for (int i = 0; i < 4; i++)
             {
-                cfg.MicStyle = s;
-                Save(cfg, sc, dir, "mik-" + mic[s] + "-acik", r => r.ShowMic(false), 0.35f);
-                Save(cfg, sc, dir, "mik-" + mic[s] + "-kapali", r => r.ShowMic(true), 0.9f);
+                Save(new Settings { MicStyle = i }, sc, dir, "mik-" + mic[i] + "-acik", r => r.ShowMic(false), 0.35f);
+                Save(new Settings { MicStyle = i }, sc, dir, "mik-" + mic[i] + "-kapali", r => r.ShowMic(true), 0.9f);
             }
+            Save(new Settings { Theme = "neon", Shape = 1, VolStyle = 1 }, sc, dir, "tema-neon", r => r.ShowVolume(0.8f, false), 0.9f);
+            Save(new Settings { Theme = "plasma", Shape = 2, VolStyle = 2 }, sc, dir, "tema-plasma", r => r.ShowVolume(0.8f, false), 0.9f);
+        }
 
-            var cfg2 = new Settings();
-            string[] themes = { "neon", "plasma", "rgb" };
-            int[] shapes = { 1, 2, 0 };
-            for (int i = 0; i < themes.Length; i++)
+        static void Trigger(OsdRenderer r, int m, MediaInfo media)
+        {
+            switch (m)
             {
-                cfg2.Theme = themes[i]; cfg2.Shape = shapes[i]; cfg2.VolStyle = i + 1;
-                Save(cfg2, sc, dir, "tema-" + themes[i], r => r.ShowVolume(0.8f, false), 0.9f);
+                case 0: r.ShowVolume(0.64f, false); break;
+                case 1: r.ShowMic(true); break;
+                case 2: r.ShowMedia(media); break;
+                case 3: r.ShowKbd(2, 3); break;
+                default: r.ShowFan(1, "CPU 4200  •  GPU 3900 RPM"); break;
             }
         }
 
-        static void Save(Settings cfg, float sc, string dir, string name, Action<OsdRenderer> a1, float t1,
-                         Action<OsdRenderer> a2 = null, float t2 = 0)
+        public static MediaInfo SampleMedia()
+        {
+            var m = new MediaInfo { Title = "Gece Yolculuğu (Synthwave Mix)", Artist = "Nova Band", Source = "Spotify", AppId = "demo", Brand = Color.FromArgb(29, 185, 84), Playing = true };
+            var bmp = new Bitmap(128, 128);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var b = new LinearGradientBrush(new Rectangle(0, 0, 128, 128), Color.FromArgb(255, 0, 140), Color.FromArgb(40, 0, 120), 60f)) g.FillRectangle(b, 0, 0, 128, 128);
+                using (var b = new LinearGradientBrush(new Rectangle(34, 20, 60, 60), Color.FromArgb(255, 220, 60), Color.FromArgb(255, 60, 120), 90f)) g.FillEllipse(b, 34, 22, 60, 60);
+                using (var pen = new Pen(Color.FromArgb(120, 0, 255, 255), 2))
+                    for (int i = 0; i < 6; i++) g.DrawLine(pen, 0, 84 + i * i * 1.5f, 128, 84 + i * i * 1.5f);
+            }
+            m.Art = bmp;
+            return m;
+        }
+
+        static Bitmap Render(Settings cfg, float sc, Action<OsdRenderer> a, float t)
         {
             using (var r = new OsdRenderer(cfg, sc))
             {
-                a1(r); Step(r, t1);
-                if (a2 != null) { a2(r); Step(r, t2); }
+                a(r); Step(r, t);
                 r.Render();
-                using (var bmp = new Bitmap(r.Bmp.Width + 40, r.Bmp.Height + 40))
+                var bmp = new Bitmap(r.Bmp.Width + 40, r.Bmp.Height + 40);
+                using (var g = Graphics.FromImage(bmp))
                 {
-                    using (var g = Graphics.FromImage(bmp))
-                    {
-                        using (var b = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0, 0, bmp.Width, bmp.Height), Color.FromArgb(52, 60, 78), Color.FromArgb(18, 20, 28), 60f))
-                            g.FillRectangle(b, 0, 0, bmp.Width, bmp.Height);
-                        g.DrawImage(r.Bmp, 20, 20);
-                    }
-                    bmp.Save(Path.Combine(dir, name + ".png"), ImageFormat.Png);
+                    using (var b = new LinearGradientBrush(new Rectangle(0, 0, bmp.Width, bmp.Height), Color.FromArgb(70, 96, 128), Color.FromArgb(22, 26, 36), 60f))
+                        g.FillRectangle(b, 0, 0, bmp.Width, bmp.Height);
+                    g.DrawImage(r.Bmp, 20, 20);
                 }
+                return bmp;
             }
+        }
+
+        static void Save(Settings cfg, float sc, string dir, string name, Action<OsdRenderer> a, float t)
+        {
+            using (var b = Render(cfg, sc, a, t)) b.Save(Path.Combine(dir, name + ".png"), ImageFormat.Png);
         }
 
         static void Step(OsdRenderer r, float secs)
@@ -73,12 +117,12 @@ namespace TufKeys
         {
             var f = new SettingsForm(app) { StartPosition = FormStartPosition.Manual, Location = new Point(-4000, -4000), ShowInTaskbar = false };
             f.Show();
-            string[] names = { "ayarlar-tema", "ayarlar-ses", "ayarlar-mikrofon", "ayarlar-tuslar", "ayarlar-genel" };
+            string[] names = { "ayarlar-gorunum", "ayarlar-ses", "ayarlar-mikrofon", "ayarlar-medya", "ayarlar-klavye", "ayarlar-fan", "ayarlar-tuslar", "ayarlar-genel" };
             for (int i = 0; i < names.Length; i++)
             {
                 f.ShowPageForShot(i);
                 var sw = Stopwatch.StartNew();
-                while (sw.ElapsedMilliseconds < 1100) { Application.DoEvents(); System.Threading.Thread.Sleep(10); }
+                while (sw.ElapsedMilliseconds < 1200) { Application.DoEvents(); System.Threading.Thread.Sleep(10); }
                 using (var bmp = new Bitmap(f.Width, f.Height))
                 {
                     f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));

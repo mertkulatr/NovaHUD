@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 
-namespace TufKeys
+namespace NovaHUD
 {
     /// Çizim yardımcıları: kolaylaştırma eğrileri, renkler, şekiller, yazı tipleri.
     static class Gfx

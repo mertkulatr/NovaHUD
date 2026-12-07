@@ -5,7 +5,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Windows.Forms;
 
-namespace TufKeys
+namespace NovaHUD
 {
     /// Odak almayan, tıklamaların içinden geçtiği, piksel başına saydamlık destekli pencere
     class LayeredWindow : Form
@@ -87,6 +87,9 @@ namespace TufKeys
 
         public void ShowVolume(float level, bool muted) { bool was = r.Visible; r.ShowVolume(level, muted); Go(was); }
         public void ShowMic(bool muted) { bool was = r.Visible; r.ShowMic(muted); Go(was); }
+        public void ShowMedia(MediaInfo m) { bool was = r.Visible; r.ShowMedia(m); Go(was); }
+        public void ShowKbd(int lvl, int max) { bool was = r.Visible; r.ShowKbd(lvl, max); Go(was); }
+        public void ShowFan(int mode, string sub) { bool was = r.Visible; r.ShowFan(mode, sub); Go(was); }
 
         void Go(bool wasVisible)
         {
@@ -127,7 +130,10 @@ namespace TufKeys
             float dt = (float)Math.Min(0.05, now - lastT); lastT = now;
             r.Update(dt);
             if (!r.Visible) { timer.Stop(); Hide(); return; }
-            r.Render(); Frame();
+            int w = r.Bmp.Width;
+            r.Render();
+            if (r.Bmp.Width != w) Place();   // görünüm değişti (ör. macOS kare)
+            Frame();
         }
 
         protected override void WndProc(ref Message m)
@@ -234,7 +240,7 @@ namespace TufKeys
                     using (var b = new SolidBrush(Gfx.A(col, 0.15f + 0.1f * p))) g.FillPath(b, path);
                     using (var pen = new Pen(Gfx.A(col, 0.6f + 0.4f * p), 1.5f)) g.DrawPath(pen, path);
                 }
-                OsdRenderer.MicGlyph(g, L / 2, L / 2, 0.78f, 1, 1, col);
+                OsdRenderer.MicGlyph(g, L / 2, L / 2, 0.78f, 1, 1, col, Color.White, Color.FromArgb(24, 16, 20));
             }
         }
 

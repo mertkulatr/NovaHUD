@@ -6,7 +6,7 @@ using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.Windows.Forms;
 
-namespace TufKeys
+namespace NovaHUD
 {
     /// Koyu "gaming" arayüz renkleri
     static class UI
@@ -402,7 +402,10 @@ namespace TufKeys
         double lastT, idle;
         int step;
         float lvl = 0.46f; bool mute, mic;
-        public int DemoMode = -1; // -1 karışık, 0 ses, 1 mikrofon
+        public int DemoMode = -1; // -1 karışık, 0 ses, 1 mikrofon, 2 medya, 3 klavye, 4 fan
+        public Func<MediaInfo> MediaSource;
+        int kbd = 2, fan = 2;
+        MediaInfo sample;
 
         public PreviewBox(Settings cfg)
         {
@@ -416,23 +419,61 @@ namespace TufKeys
         public void VolumeStep(int dir) { mute = false; lvl = Math.Max(0, Math.Min(1, lvl + dir * cfg.Step / 100f * 3)); r.ShowVolume(lvl, mute); idle = 0; }
         public void ToggleMute() { mute = !mute; r.ShowVolume(lvl, mute); idle = 0; }
         public void ToggleMic() { mic = !mic; r.ShowMic(mic); idle = 0; }
-        /// Ayar değişince o anki modu yeniden gösterir
+        public void ShowMedia() { r.ShowMedia(CurrentMedia()); idle = 0; }
+        public void KbdStep() { kbd = (kbd + 1) % 4; r.ShowKbd(kbd, 3); idle = 0; }
+        public void FanStep() { fan = AsusAcpi.NextPerf(fan); r.ShowFan(fan, "CPU 3400  •  GPU 3100 RPM"); idle = 0; }
+
+        MediaInfo CurrentMedia()
+        {
+            var m = MediaSource != null ? MediaSource() : null;
+            if (m != null) return m;
+            if (sample == null)
+            {
+                sample = new MediaInfo { Title = "Gece Yolculuğu (Synthwave Mix)", Artist = "Nova Band", Source = "Spotify", AppId = "demo", Brand = Color.FromArgb(29, 185, 84), Playing = true };
+                var bmp = new Bitmap(128, 128);
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    using (var b = new LinearGradientBrush(new Rectangle(0, 0, 128, 128), Color.FromArgb(255, 0, 140), Color.FromArgb(40, 0, 120), 60f)) g.FillRectangle(b, 0, 0, 128, 128);
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    using (var b = new LinearGradientBrush(new Rectangle(34, 20, 60, 60), Color.FromArgb(255, 220, 60), Color.FromArgb(255, 60, 120), 90f)) g.FillEllipse(b, 34, 22, 60, 60);
+                    using (var pen = new Pen(Color.FromArgb(120, 0, 255, 255), 2))
+                        for (int i = 0; i < 6; i++) g.DrawLine(pen, 0, 84 + i * i * 1.5f, 128, 84 + i * i * 1.5f);
+                }
+                sample.Art = bmp;
+            }
+            return sample;
+        }
+
+        /// Ayar değişince ilgili modu yeniden gösterir
         public void Poke(int mode)
         {
             if (r.Visible && r.Mode == mode) { r.Poke(); return; }
-            if (mode == 1) r.ShowMic(mic); else r.ShowVolume(lvl, mute);
+            switch (mode)
+            {
+                case 1: r.ShowMic(mic); break;
+                case 2: r.ShowMedia(CurrentMedia()); break;
+                case 3: r.ShowKbd(kbd, 3); break;
+                case 4: r.ShowFan(fan, "CPU 3400  •  GPU 3100 RPM"); break;
+                default: r.ShowVolume(lvl, mute); break;
+            }
             idle = 0;
         }
 
         void Demo()
         {
             int m = DemoMode;
-            if (m == 0 || (m < 0 && step % 6 < 3))
+            if (m < 0) m = new[] { 0, 0, 1, 2, 0, 1, 3, 4 }[step % 8];
+            switch (m)
             {
-                int k = step % 3;
-                if (k == 0) VolumeStep(1); else if (k == 1) VolumeStep(-1); else if (mute) ToggleMute(); else VolumeStep(1);
+                case 1: ToggleMic(); break;
+                case 2: ShowMedia(); break;
+                case 3: KbdStep(); break;
+                case 4: FanStep(); break;
+                default:
+                    int k = step % 3;
+                    if (k == 0) VolumeStep(1); else if (k == 1) VolumeStep(-1); else if (mute) ToggleMute(); else VolumeStep(1);
+                    break;
             }
-            else ToggleMic();
             step++;
         }
 
@@ -440,7 +481,9 @@ namespace TufKeys
         {
             double now = sw.Elapsed.TotalSeconds;
             float dt = (float)Math.Min(0.05, now - lastT); lastT = now;
-            r.SetScale(LayeredWindow.Dpi * cfg.SizeFactor);
+            float sc = LayeredWindow.Dpi * cfg.SizeFactor;
+            if (cfg.Skin == 4) sc = Math.Min(sc, (Height - C(24)) / 220f);
+            r.SetScale(sc);
             r.Update(dt);
             if (!r.Visible) { idle += dt; if (idle > 0.5) { Demo(); idle = 0; } }
             Invalidate();
@@ -476,7 +519,7 @@ namespace TufKeys
                 {
                     r.Render();
                     float op = r.Opacity;
-                    float x = (Width - r.Bmp.Width) / 2f, y = (Height - r.Bmp.Height) / 2f + C(12) + r.OffsetY * r.Scale * (cfg.Position == 0 ? 1 : -1);
+                    float x = (Width - r.Bmp.Width) / 2f, y = (Height - r.Bmp.Height) / 2f + (cfg.Skin == 4 ? C(6) : C(12)) + r.OffsetY * r.Scale * (cfg.Position == 0 ? 1 : -1);
                     using (var ia = new ImageAttributes())
                     {
                         ia.SetColorMatrix(new ColorMatrix { Matrix33 = op });

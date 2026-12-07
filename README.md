@@ -1,14 +1,45 @@
-# TufKeys
+# NovaHUD
 
-ASUS TUF (ve diğer ASUS) laptoplardaki **ses kısma / ses açma** ve **mikrofon açma / kapama** tuşlarını tam çalışır hâle getiren, her basışta **gaming tarzı animasyonlu bir ekran göstergesi** gösteren küçük bir Windows uygulaması. Renkler, gösterge stilleri ve animasyonlar ayarlardan özelleştirilebilir.
+Windows için animasyonlu ekran göstergesi (OSD). Ses, mikrofon, **şu an izlenen / dinlenen medya**, klavye ışığı ve fan modu değiştiğinde ekranda şık bir gösterge çıkar. Beş farklı görünüm (Gaming, Ofis, Windows XP, Windows 7, macOS), renk temaları ve animasyon stilleriyle özelleştirilebilir.
 
-ASUS TUF Gaming A15 (FA507NU, RTX 4050) üzerinde, Windows 10'da test edildi.
+Her Windows 10 / 11 bilgisayarda çalışır. Klavye ışığı, fan modu ve klavye RGB rengi gibi donanım özellikleri şu an **ASUS** laptoplarda desteklenir (ASUS TUF Gaming A15 FA507NU üzerinde test edildi).
+
+> Bu proje önceden **TufKeys** adını taşıyordu. Eski ayarlar ve "Windows ile başlat" kaydı ilk açılışta kendiliğinden taşınır.
 
 *English summary at the bottom.*
 
-![Ayarlar penceresi](docs/ayarlar-tema.png)
+![Ayarlar penceresi](docs/ayarlar-gorunum.png)
 
-## Gösterge stilleri
+## Görünümler
+
+Her satır bir görünüm (Gaming, Ofis, Windows XP, Windows 7, macOS), her sütun bir gösterge (ses, mikrofon, medya, klavye ışığı, fan):
+
+![Tüm görünümler](docs/gorunumler.png)
+
+## Özellikler
+
+### Ses ve mikrofon
+- Ses tuşları her basışta ses düzeyini %2 değiştirir (adım 1–10 arası ayarlanabilir). Windows'un kendi ses göstergesinin yerine NovaHUD göstergesi çıkar.
+- Mikrofon tuşu bilgisayardaki tüm aktif mikrofonları birlikte kapatır / açar. Mikrofon başka bir yerden değiştirilse de gösterge çıkar.
+- Mikrofon kapalıyken ekran köşesinde hafifçe yanıp sönen küçük bir rozet kalır.
+
+### Şu an çalan medya
+- YouTube, YouTube Music, Spotify, Twitch, Kick, Netflix, Prime Video, Disney+, SoundCloud, Deezer, Apple Music, BluTV, Exxen, puhutv, VLC ve Windows'a medya bilgisi gönderen diğer uygulamalarda şarkı ya da video değişince başlığı, sanatçıyı / kanalı, platformu ve kapak görselini gösterir.
+- Uzun başlıklar kayan yazı olarak gösterilir. Gösterge, platformun renginde parlar.
+- Medya tuşlarına (oynat / duraklat, sonraki, önceki) basınca da çıkabilir.
+
+![Medya göstergesi](docs/gaming-medya.png)
+
+### Klavye ışığı ve fan (ASUS)
+- Klavye ışığı tuşlarıyla (Fn + ↑ / ↓) parlaklık değişince seviye göstergesi çıkar.
+- **Klavye rengi:** RGB aydınlatmalı ASUS klavyelerde renk, mod (sabit, nefes, renk döngüsü) ve hız seçilip uygulanabilir.
+- Fan modu Fn + F5 ya da ayarlardan değişince (Sessiz, Dengeli, Turbo) dönen fan simgeli gösterge çıkar; isterseniz anlık CPU / GPU fan hızları (RPM) da gösterilir.
+
+| | |
+|---|---|
+| ![Klavye ışığı](docs/gaming-klavye.png) | ![Fan modu](docs/gaming-fan.png) |
+
+### Gaming görünümü seçenekleri
 
 | Ses | |
 |---|---|
@@ -20,62 +51,46 @@ ASUS TUF Gaming A15 (FA507NU, RTX 4050) üzerinde, Windows 10'da test edildi.
 | Mikrofon | |
 |---|---|
 | ![Nabız](docs/mik-nabiz-kapali.png) | ![Radar](docs/mik-radar-acik.png) |
-| **Nabız**: açılınca halka yayılır, kapanınca sallanır | **Radar**: dönen tarama ve sinyal çubukları |
+| **Nabız** | **Radar** |
 | ![Glitch](docs/mik-glitch-acik.png) | ![Dalga](docs/mik-dalga-acik.png) |
-| **Glitch**: RGB kayması ve bozulma efekti | **Dalga**: canlı ses dalgası, kapanınca düz çizgi |
+| **Glitch** | **Dalga** |
 
-| Temalar ve panel şekilleri | |
+- 8 renk teması: Altın Sarı, Neon Mavi, Mor Plazma, Kızıl Alev, Toksik Yeşil, Buz, sürekli renk değiştiren **RGB Dalga** ve kendi iki renginizle **Özel**
+- Panel şekli (HUD, Kapsül, Keskin), neon parlama, tarama çizgileri, köşe çerçeveleri
+
+| | |
 |---|---|
 | ![Neon Mavi, kapsül](docs/tema-neon.png) | ![Mor Plazma, keskin](docs/tema-plasma.png) |
 
-## Özellikler
-
-- **Ses tuşları:** Ses her basışta %2 artar / azalır (adım 1–10 arası ayarlanabilir). Windows'un kendi ses göstergesinin yerine TufKeys göstergesi çıkar.
-- **Mikrofon tuşu:** Bilgisayardaki tüm aktif mikrofonları birlikte kapatır / açar. Mikrofon başka bir yerden (ör. Windows ayarları) değiştirilse de gösterge çıkar.
-- **Mikrofon rozeti:** Mikrofon kapalıyken ekran köşesinde hafifçe yanıp sönen küçük bir simge kalır, açınca kaybolur.
-- **Özelleştirme:**
-  - 8 renk teması: TUF Sarı, Neon Mavi, Mor Plazma, Kızıl Alev, Toksik Yeşil, Buz, sürekli renk değiştiren **RGB Dalga** ve kendi iki renginizle **Özel**
-  - 4 ses göstergesi stili, 4 mikrofon animasyonu stili
-  - Panel şekli: HUD (kesik köşe), Kapsül, Keskin
-  - Efektler: neon parlama, tarama çizgileri, köşe çerçeveleri, arka plan opaklığı
-  - Sessiz rengi, mikrofon açık / kapalı renkleri
-  - Konum (alt orta, üst orta, sağ üst, sol üst), boyut (küçük / normal / büyük)
-  - Giriş animasyonu (kayma, büyüme, açılma), ekranda kalma süresi (1–5 sn)
-- Ayarlar penceresindeki **canlı önizleme** yaptığınız her değişikliği anında gösterir. **Ekranda dene** düğmesi gerçek göstergeyi ekranda gösterir.
-- Gösterge pencereye odaklanmaz, tıklamalar içinden geçer; oyun ya da yazı yazarken araya girmez.
-- Sistem tepsisinde çalışır; "Windows ile başlat" seçeneği vardır.
+### Genel
+- Konum (alt orta, üst orta, sağ üst, sol üst), boyut, giriş animasyonu (kayma, büyüme, açılma), ekranda kalma süresi, arka plan opaklığı.
+- Ayarlar penceresindeki **canlı önizleme** her değişikliği anında gösterir; **Ekranda dene** gerçek göstergeyi açar.
+- Gösterge pencereye odaklanmaz, tıklamalar içinden geçer.
 - Ek kurulum gerekmez: Windows 10 / 11 ile gelen .NET Framework 4 yeterlidir.
 
 ## Kurulum
 
-1. [Releases](../../releases) sayfasından `TufKeys.exe` dosyasını indirin.
-2. Kalıcı bir klasöre koyun (ör. `Belgeler\TufKeys`). "Windows ile başlat" bu konumu kullanır; sonradan taşırsanız seçeneği kapatıp yeniden açın.
-3. Çift tıklayıp çalıştırın. Saatin yanında tema renginde bir hoparlör simgesi belirir.
+1. [Releases](../../releases) sayfasından `NovaHUD.exe` dosyasını indirin.
+2. Kalıcı bir klasöre koyun (ör. `Belgeler\NovaHUD`). "Windows ile başlat" bu konumu kullanır; sonradan taşırsanız seçeneği kapatıp yeniden açın.
+3. Çift tıklayıp çalıştırın. Saatin yanında tema renginde bir simge belirir. Ayarlar için simgeye çift tıklayın.
 
-> **"Windows bilgisayarınızı korudu" uyarısı:** Program dijital olarak imzalı olmadığı için SmartScreen ilk açılışta bu uyarıyı gösterir. **Ek bilgi → Yine de çalıştır** deyin. İndirilen dosyaya güvenmek istemiyorsanız aşağıdaki gibi kaynak koddan kendiniz derleyebilirsiniz.
+> **"Windows bilgisayarınızı korudu" uyarısı:** Program dijital olarak imzalı olmadığı için SmartScreen ilk açılışta bu uyarıyı gösterir. **Ek bilgi → Yine de çalıştır** deyin. İsterseniz aşağıdaki gibi kaynak koddan kendiniz derleyebilirsiniz.
 
 ## Kaynak koddan derleme
 
-Visual Studio gerekmez. Depoyu indirip `build.bat` dosyasına çift tıklayın; Windows'ta yüklü gelen C# derleyicisi (`csc.exe`) ile `TufKeys.exe` oluşturulur.
-
-Elle derlemek isterseniz:
-
-```powershell
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /optimize+ /out:TufKeys.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Management.dll src\*.cs
-```
-
-### Kaynak kod düzeni
+Visual Studio gerekmez. Depoyu indirip `build.bat` dosyasına çift tıklayın; Windows'ta yüklü gelen C# derleyicisi (`csc.exe`) ile `NovaHUD.exe` oluşturulur.
 
 | Dosya | İçerik |
 |---|---|
-| `src/App.cs` | Tepsi simgesi, klavye kancası, ASUS sinyali, ses / mikrofon eylemleri |
-| `src/OsdRenderer.cs` | Göstergenin tüm çizimi ve animasyonları (stiller burada) |
+| `src/App.cs` | Tepsi simgesi, klavye kancası, ASUS sinyalleri, ses / mikrofon / medya / donanım eylemleri |
+| `src/OsdRenderer.cs` | Gösterge durumu, animasyonlar, Gaming ses ve mikrofon stilleri |
+| `src/OsdSkins.cs` | Medya, klavye, fan çizimleri; Ofis, XP, Windows 7, macOS görünümleri; simgeler |
+| `src/Media.cs` | Windows medya oturumlarından şu an çalanı okuma ve platformu tanıma |
+| `src/Hardware.cs` | ASUS ACPI: klavye ışığı, fan modu, fan hızı, klavye RGB |
 | `src/OsdWindows.cs` | Saydam gösterge penceresi ve mikrofon rozeti |
 | `src/SettingsForm.cs`, `src/Controls.cs` | Koyu temalı ayarlar penceresi ve özel kontroller |
-| `src/Settings.cs` | Ayarlar ve renk temaları |
-| `src/Native.cs` | Windows ses API'si ve Win32 çağrıları |
-| `src/Gfx.cs` | Çizim yardımcıları |
-| `src/Shots.cs` | `TufKeys.exe --shots klasör` ile README ekran görüntülerini üretir |
+| `src/Settings.cs`, `src/Native.cs`, `src/Gfx.cs` | Ayarlar, Windows ses API'si, çizim yardımcıları |
+| `src/Shots.cs` | `NovaHUD.exe --shots klasör` ile README ekran görüntülerini üretir |
 
 ## Kullanım
 
@@ -85,45 +100,34 @@ Elle derlemek isterseniz:
 | O anki ses seviyesini göster | Tepsi simgesine tek tıklayın |
 | Mikrofonu aç / kapat, çıkış | Tepsi simgesine sağ tıklayın |
 
-Ayarlar penceresinin bölümleri:
-
-- **Tema:** renk teması, özel renkler, panel şekli, efektler, arka plan opaklığı
-- **Ses:** gösterge stili, ses adımı, sessiz rengi
-- **Mikrofon:** animasyon stili, açık / kapalı renkleri, kapalıyken ekran rozeti ve köşesi
-- **Tuşlar:** mikrofon tuşu atama (**Tuşu öğren**), ASUS / Windows sinyallerini dinleme, tuş testi
-- **Genel:** konum, boyut, giriş animasyonu, ekranda kalma süresi, Windows ile başlat, varsayılana döndür
-
-Ayarlar `%APPDATA%\TufKeys\ayarlar.ini` dosyasında tutulur ve değiştirdiğiniz anda kaydedilir.
+Ayarlar `%APPDATA%\NovaHUD\ayarlar.ini` dosyasında tutulur ve değiştirdiğiniz anda kaydedilir.
 
 ## Mikrofon tuşu nasıl algılanıyor?
 
-Laptop üreticileri bu tuşu farklı şekillerde gönderir. TufKeys üç yolu da dinler:
-
-1. **ASUS sinyali (ASUS laptoplar):** Birçok ASUS modelinde mikrofon tuşu klavye tuşu olarak değil, ASUS'un sistem sinyali (`AsusAtkWmiEvent`, kod `0x7C`) olarak gelir. Bunun için **ASUS System Control Interface** sürücüsünün yüklü olması gerekir (ASUS'un destek sayfasında ya da MyASUS / Armoury Crate ile gelir). ASUS yazılımı mikrofonu zaten kendisi değiştiriyorsa TufKeys ikinci kez değiştirmez, yalnızca animasyonu gösterir.
-2. **Windows mikrofon komutu (APPCOMMAND):** Bazı klavyeler mikrofon tuşunu standart Windows komutu olarak gönderir.
-3. **Klavye tuşu:** Tuş normal bir tuş kodu gönderiyorsa (ör. F20) Ayarlar → Tuşlar → **Tuşu öğren** ile atayın.
+1. **ASUS sinyali:** Birçok ASUS modelinde mikrofon tuşu ASUS'un sistem sinyali (`AsusAtkWmiEvent`, kod `0x7C`) olarak gelir. **ASUS System Control Interface** sürücüsü gerekir. ASUS yazılımı mikrofonu zaten kendisi değiştiriyorsa NovaHUD ikinci kez değiştirmez.
+2. **Windows mikrofon komutu (APPCOMMAND):** Bazı klavyeler bu standart komutu gönderir.
+3. **Klavye tuşu:** Tuş normal bir tuş kodu gönderiyorsa Ayarlar → Tuşlar → **Tuşu öğren** ile atayın. Bu yol her marka bilgisayarda çalışır.
 
 ## Sorun giderme
 
-- **Gösterge çıkmıyor, Windows'un kendi ses göstergesi çıkıyor:** Önde **yönetici olarak çalışan** bir pencere (ör. Görev Yöneticisi, bazı oyun başlatıcıları) varken Windows, normal programların tuşları yakalamasına izin vermez. Bu durumda Windows'un kendi göstergesi görünür; ses yine çalışır.
-- **Tam ekran oyunlarda gösterge görünmüyor:** "Özel tam ekran" (exclusive fullscreen) modundaki oyunlarda hiçbir pencere oyunun üstüne çıkamaz. Oyunu "Kenarlıksız pencere" (borderless) moduna almak sorunu çözer.
-- **Mikrofon tuşu çalışmıyor:** Ayarlar → Tuşlar sayfasını açın, mikrofon tuşuna basın ve `%APPDATA%\TufKeys\log.txt` dosyasına bakın:
-  - `ASUS olayı: 0x..` satırı varsa ama kod `0x7C` değilse, bir [issue](../../issues) açıp kodu yazın.
-  - Hiçbir şey görünmüyorsa ASUS System Control Interface sürücüsünü kurun veya "Tuşu öğren"i deneyin.
-- **Ses aygıtı testi:** `TufKeys.exe --test sonuc.txt` komutu hoparlör ve mikrofon durumunu dosyaya yazar ve kapanır.
+- **Gösterge çıkmıyor, Windows'un kendi ses göstergesi çıkıyor:** Önde yönetici olarak çalışan bir pencere varken Windows, normal programların tuşları yakalamasına izin vermez.
+- **Tam ekran oyunlarda gösterge görünmüyor:** "Özel tam ekran" modunda hiçbir pencere oyunun üstüne çıkamaz; oyunu "Kenarlıksız pencere" moduna alın.
+- **Medya göstergesi çıkmıyor:** Ayarlar → Medya → "Şu an çalan" kutusuna bakın. Boşsa o uygulama Windows'a medya bilgisi göndermiyordur. Tarayıcılarda platform adı, medya sekmesi açıkken tanınır; değilse tarayıcının adı yazar.
+- **Klavye ışığı / fan sayfası "bulunamadı" diyor:** Bu özellikler şu an yalnızca ASUS laptoplarda, ASUS System Control Interface sürücüsüyle çalışır.
+- **Klavye rengi geri değişiyor:** Armoury Crate / Aura Sync rengi kendi ayarına döndürebilir. "Açılışta otomatik uygula" seçeneğini açın.
+- **Günlük:** `%APPDATA%\NovaHUD\log.txt` dosyası ASUS sinyallerini ve ses / medya tuşlarını kaydeder.
 
 ## Kaldırma
 
 1. Ayarlar → Genel → **Windows ile başlat** işaretini kaldırın.
 2. Tepsi simgesi → **Çıkış**.
-3. `TufKeys.exe` dosyasını ve `%APPDATA%\TufKeys` klasörünü (ayarlar ve günlük) silin.
+3. `NovaHUD.exe` dosyasını ve `%APPDATA%\NovaHUD` klasörünü silin.
 
 ## Gizlilik
 
-- TufKeys internete bağlanmaz, hiçbir veri göndermez.
-- Ses tuşlarını yakalamak için klavyeyi dinler, ama **harf tuşlarını hiçbir yere kaydetmez**. Günlük dosyasına (`%APPDATA%\TufKeys\log.txt`) yalnızca ses / medya tuşları, F13–F24 ve ASUS sinyalleri yazılır.
-- Ayarlar penceresindeki "Tuş testi" listesi yalnızca bellekte tutulur ve pencere kapanınca silinir.
-- Klavyeyi dinlediği için bazı antivirüs programları uyarı verebilir. Kaynak kodun tamamı `src` klasöründedir.
+- NovaHUD internete bağlanmaz, hiçbir veri göndermez.
+- Ses tuşlarını yakalamak için klavyeyi dinler, ama **harf tuşlarını hiçbir yere kaydetmez**. Günlüğe yalnızca ses / medya tuşları, F13–F24 ve ASUS sinyalleri yazılır.
+- Medya bilgisi yalnızca göstergede kullanılır, kaydedilmez. Platformu tanımak için açık pencerelerin başlıklarına bakılır; bu başlıklar da kaydedilmez.
 
 ## Lisans
 
@@ -133,11 +137,10 @@ Laptop üreticileri bu tuşu farklı şekillerde gönderir. TufKeys üç yolu da
 
 ## English
 
-**TufKeys** makes the volume and microphone-mute keys on ASUS (TUF) laptops fully work on Windows 10/11 and shows a gaming-style animated on-screen display for each press.
+**NovaHUD** is an animated on-screen display for Windows 10/11. It shows a stylish overlay when the volume, microphone, **currently playing media** (YouTube, Spotify, Twitch, Kick, Netflix and more, with title, artist/channel, platform and cover art), keyboard backlight or fan mode changes.
 
-- **Customizable:** 8 color themes (including an animated RGB theme and a custom two-color theme), 4 volume styles (neon bar, LED segments, ring gauge, live equalizer), 4 mic animations (pulse, glitch, radar, waveform), 3 panel shapes, glow / scanline / bracket effects, OSD position, size, entry animation and duration. The settings window has a live preview.
-- **Mic badge:** a small blinking icon stays in a screen corner while the microphone is muted.
-- No install needed. It uses the .NET Framework 4 that ships with Windows. Download `TufKeys.exe` from Releases, or run `build.bat` to compile `src\*.cs`.
-- The ASUS mic key is read from the `AsusAtkWmiEvent` WMI event (code `0x7C`), which requires the *ASUS System Control Interface* driver. A standard `APPCOMMAND` mic toggle and any custom key (Settings → Tuşlar → *Tuşu öğren* / "learn key") are also supported.
-- The executable is unsigned, so SmartScreen will warn on first launch.
-- It makes no network connections and does not record typed keys.
+- **5 looks:** Gaming, Office, Windows XP, Windows 7 and macOS. The Gaming look has 8 color themes (including animated RGB and a custom theme), 4 volume styles, 4 mic animations, 3 panel shapes and glow / scanline / bracket effects.
+- **Hardware (ASUS laptops):** keyboard backlight level, keyboard RGB color / mode / speed, fan mode (Silent / Balanced / Turbo) and fan RPM, via the ASUS System Control Interface driver. Volume, mic and media features work on any PC.
+- Mic badge in a screen corner while muted, live preview in settings, position / size / entry animation / duration options.
+- No install needed. Download `NovaHUD.exe` from Releases or run `build.bat`. The executable is unsigned, so SmartScreen will warn on first launch.
+- No network connections; typed keys are never recorded.

@@ -6,10 +6,10 @@ using System.Text;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-namespace TufKeys
+namespace NovaHUD
 {
     // =====================================================================
-    //  Renk temaları
+    //  Renk temaları (Gaming görünümü)
     // =====================================================================
     class Theme
     {
@@ -19,7 +19,7 @@ namespace TufKeys
 
         public static readonly Theme[] All =
         {
-            new Theme("tuf",     "TUF Sarı",     Color.FromArgb(255, 214, 10),  Color.FromArgb(255, 106, 0)),
+            new Theme("gold",    "Altın Sarı",   Color.FromArgb(255, 214, 10),  Color.FromArgb(255, 106, 0)),
             new Theme("neon",    "Neon Mavi",    Color.FromArgb(0, 229, 255),   Color.FromArgb(41, 98, 255)),
             new Theme("plasma",  "Mor Plazma",   Color.FromArgb(234, 64, 251),  Color.FromArgb(101, 31, 255)),
             new Theme("crimson", "Kızıl Alev",   Color.FromArgb(255, 23, 68),   Color.FromArgb(255, 145, 0)),
@@ -54,11 +54,14 @@ namespace TufKeys
     // =====================================================================
     class Settings
     {
+        public const string AppName = "NovaHUD";
+
         // Tuşlar
         public int MicVk, MicMods, Step = 2;
         public bool AppCommand = true, AsusWmi = true;
         // Görünüm
-        public string Theme = "tuf";
+        public int Skin;                // 0 Gaming, 1 Ofis, 2 Windows XP, 3 Windows 7, 4 macOS
+        public string Theme = "gold";
         public Color CustomA = Color.FromArgb(0, 255, 200), CustomB = Color.FromArgb(255, 0, 170);
         public int Shape;               // 0 HUD, 1 Kapsül, 2 Keskin
         public bool Glow = true, Scanlines = true, Brackets = true;
@@ -71,6 +74,14 @@ namespace TufKeys
         public Color MicOnColor = Color.FromArgb(46, 229, 157), MicOffColor = Color.FromArgb(255, 59, 92);
         public bool MicBadge = true;
         public int BadgeCorner;         // 0 sağ üst, 1 sol üst, 2 sağ alt, 3 sol alt
+        // Medya
+        public bool MediaOn = true, MediaArt = true, MediaKeys = true;
+        // Klavye
+        public bool KbdOsd = true, KbdApplyOnStart;
+        public Color KbdColor = Color.FromArgb(255, 40, 40);
+        public int KbdMode, KbdSpeed = 1; // mod: 0 sabit, 1 nefes, 2 renk döngüsü; hız: 0 yavaş, 1 normal, 2 hızlı
+        // Fan
+        public bool FanOsd = true, FanRpm = true;
         // Genel
         public int Position;            // 0 alt orta, 1 üst orta, 2 sağ üst, 3 sol üst
         public int Size = 1;            // 0 küçük, 1 normal, 2 büyük
@@ -84,15 +95,15 @@ namespace TufKeys
 
         public Color ColorA(double t)
         {
-            if (Theme == "rgb") return TufKeys.Theme.Hsv(t * 70, 0.85, 1);
+            if (Theme == "rgb") return NovaHUD.Theme.Hsv(t * 70, 0.85, 1);
             if (Theme == "custom") return CustomA;
-            return TufKeys.Theme.Find(Theme).A;
+            return NovaHUD.Theme.Find(Theme).A;
         }
         public Color ColorB(double t)
         {
-            if (Theme == "rgb") return TufKeys.Theme.Hsv(t * 70 + 75, 0.9, 1);
+            if (Theme == "rgb") return NovaHUD.Theme.Hsv(t * 70 + 75, 0.9, 1);
             if (Theme == "custom") return CustomB;
-            return TufKeys.Theme.Find(Theme).B;
+            return NovaHUD.Theme.Find(Theme).B;
         }
         /// Arayüz için sabit vurgu renkleri (RGB temasında sabit tonlar)
         public Color UiA { get { return Theme == "rgb" ? Color.FromArgb(255, 0, 160) : ColorA(0); } }
@@ -101,7 +112,7 @@ namespace TufKeys
         public void ResetLook()
         {
             var d = new Settings();
-            Theme = d.Theme; CustomA = d.CustomA; CustomB = d.CustomB; Shape = d.Shape; Glow = d.Glow;
+            Skin = d.Skin; Theme = d.Theme; CustomA = d.CustomA; CustomB = d.CustomB; Shape = d.Shape; Glow = d.Glow;
             Scanlines = d.Scanlines; Brackets = d.Brackets; BgOpacity = d.BgOpacity; VolStyle = d.VolStyle;
             MuteColor = d.MuteColor; MicStyle = d.MicStyle; MicOnColor = d.MicOnColor; MicOffColor = d.MicOffColor;
             MicBadge = d.MicBadge; BadgeCorner = d.BadgeCorner; Position = d.Position; Size = d.Size;
@@ -109,8 +120,9 @@ namespace TufKeys
         }
 
         // ---------- Dosya ----------
-        static string Dir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TufKeys"); } }
+        public static string Dir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), AppName); } }
         static string FilePath { get { return Path.Combine(Dir, "ayarlar.ini"); } }
+        static string OldFilePath { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TufKeys", "ayarlar.ini"); } }
 
         static string Hex(Color c) { return string.Format("#{0:X2}{1:X2}{2:X2}", c.R, c.G, c.B); }
         static Color ParseColor(string s, Color def)
@@ -127,34 +139,48 @@ namespace TufKeys
             var s = new Settings();
             try
             {
-                if (!File.Exists(FilePath)) return s;
-                foreach (var line in File.ReadAllLines(FilePath))
+                string path = FilePath;
+                if (!File.Exists(path) && File.Exists(OldFilePath)) path = OldFilePath; // TufKeys'ten taşı
+                if (!File.Exists(path)) return s;
+                foreach (var line in File.ReadAllLines(path))
                 {
                     int i = line.IndexOf('='); if (i < 0) continue;
                     string k = line.Substring(0, i).Trim(), v = line.Substring(i + 1).Trim();
                     int n; int.TryParse(v, out n);
+                    bool on = n != 0;
                     switch (k)
                     {
                         case "MicVk": s.MicVk = n; break;
                         case "MicMods": s.MicMods = n; break;
                         case "Step": s.Step = Clamp(n, 1, 10); break;
-                        case "AppCommand": s.AppCommand = n != 0; break;
-                        case "AsusWmi": s.AsusWmi = n != 0; break;
-                        case "Theme": s.Theme = TufKeys.Theme.Find(v).Id; break;
+                        case "AppCommand": s.AppCommand = on; break;
+                        case "AsusWmi": s.AsusWmi = on; break;
+                        case "Skin": s.Skin = Clamp(n, 0, 4); break;
+                        case "Theme": s.Theme = NovaHUD.Theme.Find(v).Id; break;
                         case "CustomA": s.CustomA = ParseColor(v, s.CustomA); break;
                         case "CustomB": s.CustomB = ParseColor(v, s.CustomB); break;
                         case "Shape": s.Shape = Clamp(n, 0, 2); break;
-                        case "Glow": s.Glow = n != 0; break;
-                        case "Scanlines": s.Scanlines = n != 0; break;
-                        case "Brackets": s.Brackets = n != 0; break;
+                        case "Glow": s.Glow = on; break;
+                        case "Scanlines": s.Scanlines = on; break;
+                        case "Brackets": s.Brackets = on; break;
                         case "BgOpacity": s.BgOpacity = Clamp(n, 40, 100); break;
                         case "VolStyle": s.VolStyle = Clamp(n, 0, 3); break;
                         case "MuteColor": s.MuteColor = ParseColor(v, s.MuteColor); break;
                         case "MicStyle": s.MicStyle = Clamp(n, 0, 3); break;
                         case "MicOnColor": s.MicOnColor = ParseColor(v, s.MicOnColor); break;
                         case "MicOffColor": s.MicOffColor = ParseColor(v, s.MicOffColor); break;
-                        case "MicBadge": s.MicBadge = n != 0; break;
+                        case "MicBadge": s.MicBadge = on; break;
                         case "BadgeCorner": s.BadgeCorner = Clamp(n, 0, 3); break;
+                        case "MediaOn": s.MediaOn = on; break;
+                        case "MediaArt": s.MediaArt = on; break;
+                        case "MediaKeys": s.MediaKeys = on; break;
+                        case "KbdOsd": s.KbdOsd = on; break;
+                        case "KbdApplyOnStart": s.KbdApplyOnStart = on; break;
+                        case "KbdColor": s.KbdColor = ParseColor(v, s.KbdColor); break;
+                        case "KbdMode": s.KbdMode = Clamp(n, 0, 2); break;
+                        case "KbdSpeed": s.KbdSpeed = Clamp(n, 0, 2); break;
+                        case "FanOsd": s.FanOsd = on; break;
+                        case "FanRpm": s.FanRpm = on; break;
                         case "Position": s.Position = Clamp(n, 0, 3); break;
                         case "Size": s.Size = Clamp(n, 0, 2); break;
                         case "Entry": s.Entry = Clamp(n, 0, 2); break;
@@ -166,6 +192,8 @@ namespace TufKeys
             return s;
         }
 
+        static string B(bool b) { return b ? "1" : "0"; }
+
         public void Save()
         {
             try
@@ -173,13 +201,16 @@ namespace TufKeys
                 Directory.CreateDirectory(Dir);
                 File.WriteAllLines(FilePath, new[] {
                     "MicVk=" + MicVk, "MicMods=" + MicMods, "Step=" + Step,
-                    "AppCommand=" + (AppCommand ? 1 : 0), "AsusWmi=" + (AsusWmi ? 1 : 0),
-                    "Theme=" + Theme, "CustomA=" + Hex(CustomA), "CustomB=" + Hex(CustomB),
-                    "Shape=" + Shape, "Glow=" + (Glow ? 1 : 0), "Scanlines=" + (Scanlines ? 1 : 0),
-                    "Brackets=" + (Brackets ? 1 : 0), "BgOpacity=" + BgOpacity,
+                    "AppCommand=" + B(AppCommand), "AsusWmi=" + B(AsusWmi),
+                    "Skin=" + Skin, "Theme=" + Theme, "CustomA=" + Hex(CustomA), "CustomB=" + Hex(CustomB),
+                    "Shape=" + Shape, "Glow=" + B(Glow), "Scanlines=" + B(Scanlines),
+                    "Brackets=" + B(Brackets), "BgOpacity=" + BgOpacity,
                     "VolStyle=" + VolStyle, "MuteColor=" + Hex(MuteColor),
                     "MicStyle=" + MicStyle, "MicOnColor=" + Hex(MicOnColor), "MicOffColor=" + Hex(MicOffColor),
-                    "MicBadge=" + (MicBadge ? 1 : 0), "BadgeCorner=" + BadgeCorner,
+                    "MicBadge=" + B(MicBadge), "BadgeCorner=" + BadgeCorner,
+                    "MediaOn=" + B(MediaOn), "MediaArt=" + B(MediaArt), "MediaKeys=" + B(MediaKeys),
+                    "KbdOsd=" + B(KbdOsd), "KbdApplyOnStart=" + B(KbdApplyOnStart), "KbdColor=" + Hex(KbdColor),
+                    "KbdMode=" + KbdMode, "KbdSpeed=" + KbdSpeed, "FanOsd=" + B(FanOsd), "FanRpm=" + B(FanRpm),
                     "Position=" + Position, "Size=" + Size, "Entry=" + Entry, "Duration=" + Duration });
             }
             catch { }
@@ -191,17 +222,32 @@ namespace TufKeys
             get
             {
                 using (var k = Registry.CurrentUser.OpenSubKey(RunKey))
-                    return k != null && k.GetValue("TufKeys") != null;
+                    return k != null && k.GetValue(AppName) != null;
             }
             set
             {
                 using (var k = Registry.CurrentUser.OpenSubKey(RunKey, true))
                 {
                     if (k == null) return;
-                    if (value) k.SetValue("TufKeys", "\"" + Application.ExecutablePath + "\"");
-                    else k.DeleteValue("TufKeys", false);
+                    if (value) k.SetValue(AppName, "\"" + Application.ExecutablePath + "\"");
+                    else k.DeleteValue(AppName, false);
                 }
             }
+        }
+
+        /// Eski "TufKeys" otomatik başlatma kaydını yeni isme taşır
+        public static void MigrateAutoStart()
+        {
+            try
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(RunKey, true))
+                {
+                    if (k == null || k.GetValue("TufKeys") == null) return;
+                    k.DeleteValue("TufKeys", false);
+                    k.SetValue(AppName, "\"" + Application.ExecutablePath + "\"");
+                }
+            }
+            catch { }
         }
 
         public static string KeyName(int vk, int mods)

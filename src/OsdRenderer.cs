@@ -4,30 +4,40 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
 
-namespace TufKeys
+namespace NovaHUD
 {
     /// Ekran göstergesini (OSD) bir bit eşlem üzerine çizer. Hem gerçek gösterge penceresi
     /// hem de ayarlardaki canlı önizleme aynı çiziciyi kullanır.
-    class OsdRenderer : IDisposable
+    /// Bu dosya: durum, animasyon ve Gaming görünümünün ses / mikrofon çizimleri.
+    /// OsdSkins.cs: medya, klavye ışığı, fan çizimleri, diğer görünümler ve simgeler.
+    partial class OsdRenderer : IDisposable
     {
-        public const float LW = 360, LH = 104;
-        static readonly RectangleF P = new RectangleF(16, 16, LW - 32, LH - 32);
+        public const int MVolume = 0, MMic = 1, MMedia = 2, MKbd = 3, MFan = 4;
         const float CY = 52, ICX = 50, X0 = 88, X1 = 328;
         static readonly Color Dim = Color.FromArgb(150, 156, 175);
 
+        float LW = 360, LH = 104;
+        RectangleF P = new RectangleF(16, 16, 328, 72);
+
         readonly Settings cfg;
-        readonly Font fLabel, fLabelBig, fNum, fNumBig, fNumSmall, fStatus, fMono;
+        readonly Font fLabel, fLabelBig, fNum, fNumBig, fNumSmall, fStatus, fMono, fMedia, fArtist;
         readonly Random rnd = new Random();
 
         public Bitmap Bmp { get; private set; }
         public float Scale { get; private set; }
-        public int Mode;                       // 0 ses, 1 mikrofon
+        public int Mode;
         public float Appear;
         public bool Visible, Hiding;
 
         float target, shown = -1, muteA, micA, micBars, evT = 9, bump, modeFade = 1, textA = 1, sweep = 1;
         bool volMuted, micMuted;
         double time, showAt;
+
+        // medya / klavye / fan durumu
+        MediaInfo media = new MediaInfo();
+        float kbdShown, kbdTarget, spin;
+        int kbdLvl, kbdMax = 3, fanMode = -1;
+        string fanSub;
 
         public OsdRenderer(Settings cfg, float scale)
         {
@@ -39,13 +49,18 @@ namespace TufKeys
             fNumSmall = Gfx.Px(Gfx.Head, 14);
             fStatus = Gfx.Px(Gfx.Head, 24);
             fMono = Gfx.Px(Gfx.Mono, 10.5f);
+            fMedia = Gfx.Px(Gfx.Head, 18);
+            fArtist = Gfx.Px(Gfx.Body, 12.5f);
+            InitSkinFonts();
             SetScale(scale);
         }
 
         public void SetScale(float s)
         {
-            if (Bmp != null && Math.Abs(s - Scale) < 0.001f) return;
-            Scale = s;
+            float w = cfg.Skin == 4 ? 220 : 360, h = cfg.Skin == 4 ? 220 : 104;
+            if (Bmp != null && Math.Abs(s - Scale) < 0.001f && w == LW && h == LH) return;
+            Scale = s; LW = w; LH = h;
+            P = cfg.Skin == 4 ? new RectangleF(14, 14, 192, 192) : new RectangleF(16, 16, 328, 72);
             if (Bmp != null) Bmp.Dispose();
             Bmp = new Bitmap((int)Math.Ceiling(LW * s), (int)Math.Ceiling(LH * s), PixelFormat.Format32bppArgb);
         }
@@ -53,7 +68,8 @@ namespace TufKeys
         public void Dispose()
         {
             if (Bmp != null) Bmp.Dispose();
-            foreach (var f in new[] { fLabel, fLabelBig, fNum, fNumBig, fNumSmall, fStatus, fMono }) f.Dispose();
+            foreach (var f in new[] { fLabel, fLabelBig, fNum, fNumBig, fNumSmall, fStatus, fMono, fMedia, fArtist }) f.Dispose();
+            DisposeSkinFonts();
         }
 
         public double Time { get { return time; } }
@@ -62,10 +78,15 @@ namespace TufKeys
         public float OffsetY { get { return cfg.Entry == 0 ? (1 - Gfx.EaseOut(Appear)) * 26 : 0; } }
 
         // ---------- Olaylar ----------
+        void SwitchMode(int m)
+        {
+            if (Visible && Mode != m) { modeFade = 0; sweep = 0; }
+            Mode = m;
+        }
+
         public void ShowVolume(float lvl, bool muted)
         {
-            if (Visible && Mode != 0) { modeFade = 0; sweep = 0; }
-            Mode = 0;
+            SwitchMode(MVolume);
             if (shown < 0) shown = lvl;
             if (!Visible) muteA = muted ? 1 : 0;
             target = lvl; volMuted = muted; bump = 1;
@@ -74,12 +95,39 @@ namespace TufKeys
 
         public void ShowMic(bool muted)
         {
-            bool changed = !Visible || Mode != 1 || muted != micMuted;
-            if (Visible && Mode != 1) { modeFade = 0; sweep = 0; }
-            if (!Visible || Mode != 1) { micA = muted ? 0 : 1; micBars = muted ? 1 : 0; }
-            Mode = 1;
+            bool changed = !Visible || Mode != MMic || muted != micMuted;
+            if (!Visible || Mode != MMic) { micA = muted ? 0 : 1; micBars = muted ? 1 : 0; }
+            SwitchMode(MMic);
             if (changed) { evT = 0; textA = 0; }
             micMuted = muted; bump = 1;
+            Trigger();
+        }
+
+        public void ShowMedia(MediaInfo m)
+        {
+            bool changed = !Visible || Mode != MMedia || m.Key != media.Key;
+            SwitchMode(MMedia);
+            media = m;
+            if (changed) { evT = 0; textA = 0; }
+            bump = 1;
+            Trigger();
+            if (changed) showAt = time;
+        }
+
+        public void ShowKbd(int lvl, int max)
+        {
+            if (!Visible || Mode != MKbd) kbdShown = kbdLvl / (float)Math.Max(1, kbdMax);
+            SwitchMode(MKbd);
+            kbdLvl = lvl; kbdMax = Math.Max(1, max); kbdTarget = lvl / (float)kbdMax; bump = 1;
+            Trigger();
+        }
+
+        public void ShowFan(int mode, string sub)
+        {
+            bool changed = !Visible || Mode != MFan || mode != fanMode;
+            SwitchMode(MFan);
+            if (changed) { evT = 0; textA = 0; }
+            fanMode = mode; fanSub = sub; bump = 1;
             Trigger();
         }
 
@@ -95,10 +143,15 @@ namespace TufKeys
         public void Update(float dt)
         {
             time += dt;
+            spin += dt * FanSpeed(fanMode);
             if (!Visible) return;
-            if (!Hiding && time - showAt > cfg.Duration / 10.0) Hiding = true;
+            double dur = cfg.Duration / 10.0;
+            if (Mode == MMedia) dur = Math.Max(dur, 4.5);
+            if (!Hiding && time - showAt > dur) Hiding = true;
             Appear = Hiding ? Math.Max(0, Appear - dt / 0.3f) : Math.Min(1, Appear + dt / 0.38f);
-            shown += (target - shown) * (1 - (float)Math.Exp(-dt * 14));
+            float k = 1 - (float)Math.Exp(-dt * 14);
+            shown += (target - shown) * k;
+            kbdShown += (kbdTarget - kbdShown) * k;
             muteA = Gfx.Approach(muteA, volMuted ? 1 : 0, dt / 0.25f);
             micA = Gfx.Approach(micA, micMuted ? 1 : 0, dt / 0.3f);
             micBars = Gfx.Approach(micBars, micMuted ? 0 : 1, dt / 0.45f);
@@ -110,9 +163,12 @@ namespace TufKeys
             if (Hiding && Appear <= 0) Visible = false;
         }
 
+        static float FanSpeed(int m) { return m == 2 ? 200 : (m == 1 ? 1300 : (m == 0 ? 600 : 800)); }
+
         // ---------- Çizim ----------
         public void Render()
         {
+            SetScale(Scale);
             using (var g = Graphics.FromImage(Bmp))
             {
                 g.Clear(Color.Transparent);
@@ -135,16 +191,43 @@ namespace TufKeys
                 else sx = sy = 0.94f + 0.06f * Gfx.EaseOut(Appear);
 
                 g.TranslateTransform(LW / 2, LH / 2); g.ScaleTransform(sx, sy); g.TranslateTransform(-LW / 2, -LH / 2);
-                if (Mode == 1 && micMuted && evT < 0.45f && (cfg.MicStyle == 0 || cfg.MicStyle == 1))
+                if (Mode == MMic && micMuted && evT < 0.45f && (cfg.Skin != 0 || cfg.MicStyle == 0 || cfg.MicStyle == 1))
                     g.TranslateTransform((float)Math.Sin(evT * 70) * 5 * (1 - evT / 0.45f), 0);
 
+                if (cfg.Skin != 0) { RenderSkin(g, cf); return; }
+
                 Color ca = cfg.ColorA(time), cb = cfg.ColorB(time), eA, eB;
-                if (Mode == 0) { eA = Gfx.Mix(ca, cfg.MuteColor, muteA); eB = Gfx.Mix(cb, cfg.MuteColor, muteA); }
-                else { eA = Gfx.Mix(cfg.MicOnColor, cfg.MicOffColor, micA); eB = Gfx.Mix(eA, ca, 0.4f); }
+                switch (Mode)
+                {
+                    case MVolume: eA = Gfx.Mix(ca, cfg.MuteColor, muteA); eB = Gfx.Mix(cb, cfg.MuteColor, muteA); break;
+                    case MMic: eA = Gfx.Mix(cfg.MicOnColor, cfg.MicOffColor, micA); eB = Gfx.Mix(eA, ca, 0.4f); break;
+                    case MMedia: eA = media.Brand; eB = Gfx.Mix(eA, ca, 0.5f); break;
+                    case MFan: eA = FanColor(fanMode); eB = Gfx.Mix(eA, ca, 0.4f); break;
+                    default: eA = ca; eB = cb; break;
+                }
 
                 DrawPanelBack(g, eA);
-                if (Mode == 0) DrawVolume(g, ca, cb, cf); else DrawMic(g, cf);
+                switch (Mode)
+                {
+                    case MVolume: DrawVolume(g, ca, cb, cf); break;
+                    case MMic: DrawMic(g, cf); break;
+                    case MMedia: DrawMediaGaming(g, cf); break;
+                    case MKbd: DrawKbdGaming(g, ca, cb, cf); break;
+                    default: DrawFanGaming(g, cf); break;
+                }
                 DrawPanelFront(g, eA, eB);
+            }
+        }
+
+        public static Color FanColor(int m)
+        {
+            switch (m)
+            {
+                case 2: return Color.FromArgb(0, 190, 255);
+                case 0: return Color.FromArgb(46, 229, 157);
+                case 1: return Color.FromArgb(255, 59, 59);
+                case 3: return Color.FromArgb(180, 100, 255);
+                default: return Color.FromArgb(150, 160, 180);
             }
         }
 
@@ -186,9 +269,11 @@ namespace TufKeys
         {
             using (var path = PanelPath())
             {
-                if (Mode == 1 && evT < 0.4f)
-                    using (var b = new SolidBrush(Gfx.A(micMuted ? cfg.MicOffColor : cfg.MicOnColor, 0.22f * (1 - evT / 0.4f))))
-                        g.FillPath(b, path);
+                if ((Mode == MMic || Mode == MFan) && evT < 0.4f)
+                {
+                    Color fc = Mode == MFan ? FanColor(fanMode) : (micMuted ? cfg.MicOffColor : cfg.MicOnColor);
+                    using (var b = new SolidBrush(Gfx.A(fc, 0.22f * (1 - evT / 0.4f)))) g.FillPath(b, path);
+                }
 
                 if (sweep < 1)
                 {
@@ -249,57 +334,6 @@ namespace TufKeys
 
         static GraphicsPath Ellipse(RectangleF r) { var p = new GraphicsPath(); p.AddEllipse(r); return p; }
 
-        static void Speaker(Graphics g, float cx, float cy, float lvl, float muteA, Color mute, float cf, float sc)
-        {
-            var st = g.Save();
-            g.TranslateTransform(cx, cy); g.ScaleTransform(sc, sc); g.TranslateTransform(-1, 0);
-            using (var b = new SolidBrush(Gfx.A(Color.White, cf)))
-                g.FillPolygon(b, new[] {
-                    new PointF(-12, -4), new PointF(-7, -4), new PointF(-1, -9.5f),
-                    new PointF(-1, 9.5f), new PointF(-7, 4), new PointF(-12, 4) });
-            float[] th = { 0f, 0.34f, 0.67f };
-            for (int i = 0; i < 3; i++)
-            {
-                float vis = (lvl > 0.001f ? Gfx.Clamp01((lvl - th[i]) * 10 + (i == 0 ? 0.4f : 0)) : 0) * (1 - muteA);
-                if (vis <= 0.01f) continue;
-                float rr = 4.5f + i * 4.2f - (1 - vis) * 2;
-                using (var pen = Gfx.RoundPen(Gfx.A(Color.White, vis * cf), 2.1f))
-                    g.DrawArc(pen, -2 - rr, -rr, rr * 2, rr * 2, -48, 96);
-            }
-            if (muteA > 0.01f)
-            {
-                float mx = 7, s = 4.6f, p1 = Gfx.Clamp01(muteA * 2), p2 = Gfx.Clamp01(muteA * 2 - 1);
-                using (var pen = Gfx.RoundPen(Gfx.A(mute, cf), 2.6f))
-                {
-                    if (p1 > 0) g.DrawLine(pen, mx - s, -s, mx - s + 2 * s * p1, -s + 2 * s * p1);
-                    if (p2 > 0) g.DrawLine(pen, mx + s, -s, mx + s - 2 * s * p2, -s + 2 * s * p2);
-                }
-            }
-            g.Restore(st);
-        }
-
-        /// Mikrofon simgesi; slash 0..1 arası çapraz çizginin ne kadarının çizileceği
-        public static void MicGlyph(Graphics g, float cx, float cy, float sc, float cf, float slash, Color slashCol)
-        {
-            var st = g.Save();
-            g.TranslateTransform(cx, cy); g.ScaleTransform(sc, sc);
-            using (var p = Gfx.Round(new RectangleF(-4.5f, -11.5f, 9, 15), 4.5f))
-            using (var b = new SolidBrush(Gfx.A(Color.White, cf))) g.FillPath(b, p);
-            using (var pen = Gfx.RoundPen(Gfx.A(Color.White, cf), 2.1f))
-            {
-                g.DrawArc(pen, -8.5f, -9, 17, 16, 0, 180);
-                g.DrawLine(pen, 0, 7, 0, 11);
-                g.DrawLine(pen, -4.5f, 11, 4.5f, 11);
-            }
-            if (slash > 0.01f)
-            {
-                float l = 23 * Gfx.EaseOut(slash);
-                using (var pen = Gfx.RoundPen(Color.FromArgb((int)(255 * cf), 18, 19, 25), 6f)) g.DrawLine(pen, -11.5f, -11.5f, -11.5f + l, -11.5f + l);
-                using (var pen = Gfx.RoundPen(Gfx.A(slashCol, cf), 2.7f)) g.DrawLine(pen, -11.5f, -11.5f, -11.5f + l, -11.5f + l);
-            }
-            g.Restore(st);
-        }
-
         void Label(Graphics g, string s, float cf)
         {
             using (var b = new SolidBrush(Gfx.A(Dim, cf))) Gfx.DrawSpaced(g, s, fLabel, b, X0, 24, 2.6f);
@@ -329,11 +363,11 @@ namespace TufKeys
             if (cfg.VolStyle == 2) { DrawRing(g, lvl, c1, c2, cf); return; }
 
             IconBox(g, Gfx.Mix(ca, cfg.MuteColor, muteA), cf);
-            Speaker(g, ICX, CY, lvl, muteA, cfg.MuteColor, cf, 1f + 0.08f * bump);
+            Speaker(g, ICX, CY, lvl, muteA, cfg.MuteColor, Color.White, cf, 1f + 0.08f * bump);
             Label(g, "SES", cf);
             ValueRight(g, lvl, c1, cf);
 
-            if (cfg.VolStyle == 1) DrawLed(g, lvl, c1, c2, cf);
+            if (cfg.VolStyle == 1) DrawLed(g, lvl, c1, c2, cf, 20, 0);
             else if (cfg.VolStyle == 3) DrawEq(g, lvl, c1, c2, cf);
             else DrawBar(g, lvl, c1, c2, cf);
         }
@@ -361,26 +395,28 @@ namespace TufKeys
             using (var b = new SolidBrush(Gfx.A(Color.White, cf))) g.FillRectangle(b, hx - 1.5f, y - 4, 3, h + 8);
         }
 
-        void DrawLed(Graphics g, float lvl, Color c1, Color c2, float cf)
+        /// LED segmentleri; n segment sayısı, ramp=1 ise sağa doğru yükselen boylar (0 ise eşit)
+        void DrawLed(Graphics g, float lvl, Color c1, Color c2, float cf, int n, int flat)
         {
-            int n = 20; float gap = 3, y = 55, h = 15, w = X1 - X0;
+            float gap = n > 8 ? 3 : 6, y = 55, h = 15, w = X1 - X0;
             float sw = (w - gap * (n - 1)) / n, lit = lvl * n;
             int top = (int)Math.Ceiling(lit) - 1;
             for (int i = 0; i < n; i++)
             {
                 float x = X0 + i * (sw + gap), f = Gfx.Clamp01(lit - i);
-                float hi = h * (0.45f + 0.55f * i / (n - 1)), yi = y + h - hi;
-                Color c = Gfx.Mix(c1, c2, i / (float)(n - 1));
+                float hi = flat == 1 ? h : h * (0.45f + 0.55f * i / Math.Max(1, n - 1)), yi = y + h - hi;
+                float skew = n > 8 ? 2 : 5;
+                Color c = Gfx.Mix(c1, c2, i / (float)Math.Max(1, n - 1));
                 if (f <= 0)
                 {
-                    using (var b = new SolidBrush(Gfx.A(Color.White, 0.07f * cf))) g.FillPolygon(b, Gfx.Para(x, yi, sw, hi, 2));
+                    using (var b = new SolidBrush(Gfx.A(Color.White, 0.07f * cf))) g.FillPolygon(b, Gfx.Para(x, yi, sw, hi, skew));
                     continue;
                 }
                 if (cfg.Glow && f > 0.5f)
-                    using (var b = new SolidBrush(Gfx.A(c, 0.22f * cf))) g.FillPolygon(b, Gfx.Para(x - 1.5f, yi - 1.5f, sw + 3, hi + 3, 2));
-                using (var b = new SolidBrush(Gfx.A(c, (0.3f + 0.7f * f) * cf))) g.FillPolygon(b, Gfx.Para(x, yi, sw, hi, 2));
+                    using (var b = new SolidBrush(Gfx.A(c, 0.22f * cf))) g.FillPolygon(b, Gfx.Para(x - 1.5f, yi - 1.5f, sw + 3, hi + 3, skew));
+                using (var b = new SolidBrush(Gfx.A(c, (0.3f + 0.7f * f) * cf))) g.FillPolygon(b, Gfx.Para(x, yi, sw, hi, skew));
                 if (i == top && bump > 0)
-                    using (var b = new SolidBrush(Gfx.A(Color.White, 0.65f * bump * cf))) g.FillPolygon(b, Gfx.Para(x, yi, sw, hi, 2));
+                    using (var b = new SolidBrush(Gfx.A(Color.White, 0.65f * bump * cf))) g.FillPolygon(b, Gfx.Para(x, yi, sw, hi, skew));
             }
         }
 
@@ -433,7 +469,7 @@ namespace TufKeys
                 float kx = ICX + (float)Math.Cos(a) * r, ky = CY + (float)Math.Sin(a) * r, kr = 3.6f * (1 + 0.35f * bump);
                 using (var b = new SolidBrush(Gfx.A(Color.White, cf))) g.FillEllipse(b, kx - kr, ky - kr, kr * 2, kr * 2);
             }
-            Speaker(g, ICX + 1.5f, CY, lvl, muteA, cfg.MuteColor, cf, 0.74f);
+            Speaker(g, ICX + 1.5f, CY, lvl, muteA, cfg.MuteColor, Color.White, cf, 0.74f);
 
             using (var b = new SolidBrush(Gfx.A(Dim, cf))) Gfx.DrawSpaced(g, "SES SEVİYESİ", fLabel, b, X0 + 4, 24, 2.6f);
             if (muteA > 0.5f)
@@ -444,11 +480,10 @@ namespace TufKeys
             else
             {
                 string num = ((int)Math.Round(lvl * 100)).ToString();
-                float a = cf * (1 - muteA * 2), wn = Gfx.Measure(g, num, fNumBig);
+                float a = cf * (1 - muteA * 2);
                 using (var b = new SolidBrush(Gfx.A(c1, a))) Gfx.Text(g, "%", fNumSmall, b, X0 + 4, 44);
                 using (var b = new SolidBrush(Gfx.A(Color.White, a))) Gfx.Text(g, num, fNumBig, b, X0 + 17, 34);
             }
-            // sağdaki mini gösterge blokları
             int n = 10; float bx0 = 232, bw = (X1 - bx0 - 3 * (n - 1)) / n;
             for (int i = 0; i < n; i++)
             {
@@ -480,7 +515,7 @@ namespace TufKeys
             else
             {
                 IconBox(g, col, cf);
-                MicGlyph(g, ICX + jx, CY + jy, 1f + 0.08f * bump, cf, micA, cfg.MicOffColor);
+                MicGlyph(g, ICX + jx, CY + jy, 1f + 0.08f * bump, cf, micA, cfg.MicOffColor, Color.White, Color.FromArgb(18, 19, 25));
             }
 
             Label(g, "MİKROFON", cf);
@@ -563,7 +598,7 @@ namespace TufKeys
                 }
             }
             using (var pen = new Pen(Gfx.A(col, 0.85f * cf), 1.6f)) g.DrawEllipse(pen, rr);
-            MicGlyph(g, ICX, CY, 0.62f, cf, micA, cfg.MicOffColor);
+            MicGlyph(g, ICX, CY, 0.62f, cf, micA, cfg.MicOffColor, Color.White, Color.FromArgb(18, 19, 25));
         }
 
         void DrawBars(Graphics g, Color col, float cf)

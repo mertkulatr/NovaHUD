@@ -1,10 +1,10 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
-namespace TufKeys
+namespace NovaHUD
 {
     /// Bölüm başlığı: küçük vurgu çizgisi + aralıklı büyük harf
     class SectionLabel : GControl
@@ -20,10 +20,11 @@ namespace TufKeys
         }
     }
 
-    /// Salt bilgi kutusu (atanan tuş gibi)
+    /// Salt bilgi kutusu (atanan tuş, donanım durumu gibi)
     class InfoBox : GControl
     {
         public bool Active;
+        public string Glyph = "";
         public InfoBox() { Cursor = Cursors.Default; }
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -35,9 +36,95 @@ namespace TufKeys
                 using (var pen = new Pen(Active ? UI.A : UI.Border)) g.DrawPath(pen, path);
             }
             using (var f = new Font(UI.Icons, 11f))
-            using (var b = new SolidBrush(UI.A)) g.DrawString("", f, b, new RectangleF(C(8), 0, C(30), Height), UI.Center);
+            using (var b = new SolidBrush(UI.A)) g.DrawString(Glyph, f, b, new RectangleF(C(8), 0, C(30), Height), UI.Center);
             using (var b = new SolidBrush(Active ? UI.A : UI.Text))
                 g.DrawString(Text, Font, b, new RectangleF(C(44), 0, Width - C(50), Height), UI.Left);
+        }
+    }
+
+    /// Şu an çalan medya kutusu
+    class NowPlaying : GControl
+    {
+        public MediaInfo Info;
+        public string Empty = "Şu an çalan bir şey yok";
+        public NowPlaying() { Cursor = Cursors.Default; }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; UI.Prep(g);
+            var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            Color br = Info != null ? Info.Brand : UI.Border;
+            using (var path = Gfx.Chamfer(r, C(8)))
+            {
+                using (var b = new SolidBrush(UI.Card)) g.FillPath(b, path);
+                using (var pen = new Pen(Info != null ? Gfx.A(br, 0.8f) : UI.Border)) g.DrawPath(pen, path);
+            }
+            float s = Height - C(16);
+            var ar = new RectangleF(C(8), C(8), s, s);
+            if (Info != null && Info.Art != null)
+                using (var p = Gfx.Chamfer4(ar, C(5))) { g.SetClip(p); g.DrawImage(Info.Art, ar); g.ResetClip(); }
+            else
+                using (var p = Gfx.Chamfer4(ar, C(5)))
+                {
+                    using (var b = new SolidBrush(Gfx.A(br, 0.2f))) g.FillPath(b, p);
+                    using (var f = new Font(UI.Icons, 13f)) using (var b = new SolidBrush(Info != null ? br : UI.Dim)) g.DrawString("", f, b, ar, UI.Center);
+                }
+            float x = ar.Right + C(12);
+            if (Info == null)
+            {
+                using (var b = new SolidBrush(UI.Dim)) g.DrawString(Empty, Font, b, new RectangleF(x, 0, Width - x - C(10), Height), UI.Left);
+                return;
+            }
+            using (var f = UI.F(10.5f, true)) using (var b = new SolidBrush(UI.Text))
+                g.DrawString(Info.Title, f, b, new RectangleF(x, C(8), Width - x - C(10), Height / 2f - C(6)), UI.Left);
+            string sub = (Info.Artist.Length > 0 ? Info.Artist + "   •   " : "") + Info.Source + (Info.Playing ? "" : "   •   duraklatıldı");
+            using (var b = new SolidBrush(br)) g.DrawString(sub, Font, b, new RectangleF(x, Height / 2f, Width - x - C(10), Height / 2f - C(8)), UI.Left);
+        }
+    }
+
+    /// Hazır renk kutucukları
+    class SwatchRow : GControl
+    {
+        public readonly Color[] Colors =
+        {
+            Color.FromArgb(255, 30, 30), Color.FromArgb(255, 120, 0), Color.FromArgb(255, 214, 10), Color.FromArgb(40, 255, 90),
+            Color.FromArgb(0, 220, 255), Color.FromArgb(30, 80, 255), Color.FromArgb(200, 40, 255), Color.White
+        };
+        public Color Selected;
+        int hov = -1;
+        public event Action<Color> Picked;
+
+        RectangleF Item(int i)
+        {
+            float gap = C(8), w = (Width - 1 - gap * (Colors.Length - 1)) / Colors.Length;
+            return new RectangleF(i * (w + gap) + 0.5f, 0.5f, w, Height - 1.5f);
+        }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            int h = -1; for (int i = 0; i < Colors.Length; i++) if (Item(i).Contains(e.Location)) h = i;
+            if (h != hov) { hov = h; Invalidate(); }
+            base.OnMouseMove(e);
+        }
+        protected override void OnMouseLeave(EventArgs e) { hov = -1; base.OnMouseLeave(e); }
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            for (int i = 0; i < Colors.Length; i++)
+                if (Item(i).Contains(e.Location)) { Selected = Colors[i]; Invalidate(); if (Picked != null) Picked(Colors[i]); }
+            base.OnMouseClick(e);
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; UI.Prep(g);
+            for (int i = 0; i < Colors.Length; i++)
+            {
+                var r = Item(i);
+                bool sel = Selected.ToArgb() == Colors[i].ToArgb();
+                using (var path = Gfx.Chamfer(r, C(7)))
+                {
+                    if (sel || i == hov) using (var pen = new Pen(Gfx.A(Colors[i], 0.35f), C(6)) { LineJoin = LineJoin.Round }) g.DrawPath(pen, path);
+                    using (var b = new SolidBrush(Colors[i])) g.FillPath(b, path);
+                    if (sel) using (var pen = new Pen(UI.Text, C(2))) g.DrawPath(pen, path);
+                }
+            }
         }
     }
 
@@ -48,12 +135,19 @@ namespace TufKeys
         readonly PreviewBox preview;
         readonly List<NavButton> nav = new List<NavButton>();
         readonly List<Panel> pages = new List<Panel>();
+        readonly List<Control> rowButtons = new List<Control>();
         readonly InfoBox keyBox;
         readonly ListBox log;
         readonly List<Action> syncs = new List<Action>();
+        readonly Timer live = new Timer { Interval = 1000 };
+        NowPlaying nowPlaying;
+        GButton real;
+        InfoBox fanStatus;
+        GChips fanChips, kbdChips;
         int page;
 
-        const int TitleH = 56, NavW = 200, CX = 222, CW = 696;
+        const int H = 800, TitleH = 56, NavW = 200, CX = 222, CW = 696, BarY = TitleH + 226;
+        const int PVol = 1, PMic = 2, PMedia = 3, PKbd = 4, PFan = 5;
 
         public SettingsForm(App app)
         {
@@ -63,73 +157,120 @@ namespace TufKeys
             SuspendLayout();
             AutoScaleDimensions = new SizeF(96f, 96f);
             AutoScaleMode = AutoScaleMode.Dpi;
-            Text = "TufKeys";
+            Text = Settings.AppName;
             Icon = app.TrayIcon;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = UI.Bg;
             ForeColor = UI.Text;
             Font = UI.F(9.5f, false);
-            ClientSize = new Size(940, 760);
+            ClientSize = new Size(940, H);
             DoubleBuffered = true;
 
-            // Pencere düğmeleri
             var close = new GButton { Flat = true, Danger = true, Glyph = "", Bounds = new Rectangle(940 - 48, 0, 48, 38) };
             close.Click += delegate { Close(); };
             var min = new GButton { Flat = true, Glyph = "", Bounds = new Rectangle(940 - 96, 0, 48, 38) };
             min.Click += delegate { WindowState = FormWindowState.Minimized; };
             Controls.Add(close); Controls.Add(min);
 
-            // Gezinme
-            string[] names = { "Tema", "Ses", "Mikrofon", "Tuşlar", "Genel" };
-            string[] glyphs = { "", "", "", "", "" };
+            string[] names = { "Görünüm", "Ses", "Mikrofon", "Medya", "Klavye", "Fan", "Tuşlar", "Genel" };
+            string[] glyphs = { "", "", "", "", "", "", "", "" };
             for (int i = 0; i < names.Length; i++)
             {
                 int idx = i;
-                var nb = new NavButton { Text = names[i], Glyph = glyphs[i], Font = UI.F(10.5f, true), Bounds = new Rectangle(0, TitleH + 22 + i * 50, NavW, 46) };
+                var nb = new NavButton { Text = names[i], Glyph = glyphs[i], Font = UI.F(10.5f, true), Bounds = new Rectangle(0, TitleH + 18 + i * 48, NavW, 44) };
                 nb.Click += delegate { ShowPage(idx); };
                 nav.Add(nb); Controls.Add(nb);
             }
 
-            // Önizleme
-            preview = new PreviewBox(cfg) { Bounds = new Rectangle(CX, TitleH + 16, CW, 200) };
+            preview = new PreviewBox(cfg) { Bounds = new Rectangle(CX, TitleH + 16, CW, 200), MediaSource = () => app.Media.Current };
             Controls.Add(preview);
-            int by = TitleH + 226, bx = CX;
-            AddBtn("", "ARTIR", ref bx, by, 104, delegate { preview.VolumeStep(1); });
-            AddBtn("", "AZALT", ref bx, by, 104, delegate { preview.VolumeStep(-1); });
-            AddBtn("", "SESSİZ", ref bx, by, 112, delegate { preview.ToggleMute(); });
-            AddBtn("", "MİKROFON", ref bx, by, 130, delegate { preview.ToggleMic(); });
-            var real = new GButton { Primary = true, Text = "EKRANDA DENE", Glyph = "", Font = UI.F(9f, true), Bounds = new Rectangle(CX + CW - 170, by, 170, 34) };
-            real.Click += delegate { if (page == 2) app.PreviewMic(); else app.PreviewVolume(); };
+            real = new GButton { Primary = true, Text = "EKRANDA DENE", Glyph = "", Font = UI.F(9f, true), Bounds = new Rectangle(CX + CW - 170, BarY, 170, 34) };
+            real.Click += delegate
+            {
+                switch (page)
+                {
+                    case PMic: app.PreviewMic(); break;
+                    case PMedia: app.PreviewMedia(); break;
+                    case PKbd: app.PreviewKbd(); break;
+                    case PFan: app.PreviewFan(); break;
+                    default: app.PreviewVolume(); break;
+                }
+            };
             Controls.Add(real);
 
-            int py = TitleH + 278, ph = 760 - py - 14;
+            int py = TitleH + 278, ph = H - py - 14;
             for (int i = 0; i < names.Length; i++)
             {
                 var p = new Panel { Bounds = new Rectangle(CX, py, CW, ph), BackColor = UI.Bg, Visible = false };
                 pages.Add(p); Controls.Add(p);
             }
 
-            BuildTheme(pages[0]);
+            BuildLook(pages[0]);
             BuildVolume(pages[1]);
             BuildMic(pages[2]);
+            BuildMedia(pages[3]);
+            BuildKbd(pages[4]);
+            BuildFan(pages[5]);
             keyBox = new InfoBox { Font = UI.F(10.5f, true) };
             log = new ListBox();
-            BuildKeys(pages[3]);
-            BuildGeneral(pages[4]);
+            BuildKeys(pages[6]);
+            BuildGeneral(pages[7]);
 
             app.Learned += OnLearned;
             app.KeyLogged += OnKey;
             cfg.Changed += OnCfgChanged;
+            live.Tick += delegate { RefreshLive(); };
+            live.Start();
+            RefreshLive();
             ShowPage(0);
             ResumeLayout(false);
         }
 
-        void AddBtn(string glyph, string text, ref int x, int y, int w, EventHandler click)
+        // ---------- önizleme düğmeleri (sayfaya göre) ----------
+        bool loaded;
+
+        protected override void OnLoad(EventArgs e)
         {
-            var b = new GButton { Text = text, Glyph = glyph, Font = UI.F(9f, true), Bounds = new Rectangle(x, y, w, 34) };
+            base.OnLoad(e);
+            loaded = true;
+            BuildRow(page);
+        }
+
+        void BuildRow(int p)
+        {
+            if (!loaded) return;
+            foreach (var c in rowButtons) { Controls.Remove(c); c.Dispose(); }
+            rowButtons.Clear();
+            int x = CX;
+            switch (p)
+            {
+                case PVol:
+                    AddBtn("", "ARTIR", ref x, 104, delegate { preview.VolumeStep(1); });
+                    AddBtn("", "AZALT", ref x, 104, delegate { preview.VolumeStep(-1); });
+                    AddBtn("", "SESSİZ", ref x, 112, delegate { preview.ToggleMute(); });
+                    break;
+                case PMic: AddBtn("", "MİKROFONU AÇ / KAPAT", ref x, 220, delegate { preview.ToggleMic(); }); break;
+                case PMedia: AddBtn("", "MEDYAYI GÖSTER", ref x, 180, delegate { preview.ShowMedia(); }); break;
+                case PKbd: AddBtn("", "IŞIK SEVİYESİ", ref x, 170, delegate { preview.KbdStep(); }); break;
+                case PFan: AddBtn("", "FAN MODU", ref x, 150, delegate { preview.FanStep(); }); break;
+                default:
+                    AddBtn("", "SES", ref x, 88, delegate { preview.VolumeStep(1); });
+                    AddBtn("", "MİKROFON", ref x, 124, delegate { preview.ToggleMic(); });
+                    AddBtn("", "MEDYA", ref x, 100, delegate { preview.ShowMedia(); });
+                    AddBtn("", "KLAVYE", ref x, 104, delegate { preview.KbdStep(); });
+                    AddBtn("", "FAN", ref x, 80, delegate { preview.FanStep(); });
+                    break;
+            }
+        }
+
+        void AddBtn(string glyph, string text, ref int x, int w, EventHandler click)
+        {
+            float k = real.Width / 170f; // gerçek ölçek, otomatik ölçeklenmiş düğmeden
+            var b = new GButton { Text = text, Glyph = glyph, Font = UI.F(9f, true), Bounds = new Rectangle(preview.Left + (int)((x - CX) * k), real.Top, (int)(w * k), real.Height) };
             b.Click += click;
             Controls.Add(b);
+            rowButtons.Add(b);
             x += w + 8;
         }
 
@@ -139,19 +280,31 @@ namespace TufKeys
         {
             page = i;
             for (int k = 0; k < pages.Count; k++) { pages[k].Visible = k == i; nav[k].Selected = k == i; nav[k].Invalidate(); }
-            preview.DemoMode = i == 1 ? 0 : (i == 2 ? 1 : -1);
-            if (i == 1) preview.Poke(0); else if (i == 2) preview.Poke(1);
+            BuildRow(i);
+            int demo = i == PVol ? 0 : i == PMic ? 1 : i == PMedia ? 2 : i == PKbd ? 3 : i == PFan ? 4 : -1;
+            preview.DemoMode = demo;
+            if (demo >= 0) preview.Poke(demo);
         }
 
         void SetAccent() { UI.A = cfg.UiA; UI.B = cfg.UiB; }
 
-        void OnCfgChanged()
-        {
-            SetAccent();
-            Invalidate(true);
-        }
+        void OnCfgChanged() { SetAccent(); Invalidate(true); }
 
         void Changed(int mode) { cfg.Notify(); preview.Poke(mode); }
+
+        void RefreshLive()
+        {
+            if (nowPlaying != null) { nowPlaying.Info = app.Media.Current; nowPlaying.Invalidate(); }
+            if (fanStatus != null && app.HasAsus)
+            {
+                int p = AsusAcpi.Perf;
+                string t = app.FanText();
+                fanStatus.Text = "Mod: " + AsusAcpi.PerfName(p) + (t != null ? "     •     " + t : "");
+                fanStatus.Invalidate();
+                if (fanChips != null) fanChips.SetSilently(p == 2 ? 0 : p == 1 ? 2 : p == 0 ? 1 : -1);
+                if (kbdChips != null) kbdChips.SetSilently(AsusAcpi.KbdLevel);
+            }
+        }
 
         // ---------- yardımcılar ----------
         static SectionLabel Sec(Panel p, string text, int x, int y, int w)
@@ -197,49 +350,52 @@ namespace TufKeys
         }
 
         // ---------- Sayfalar ----------
-        void BuildTheme(Panel p)
+        void BuildLook(Panel p)
         {
-            Sec(p, "RENK TEMASI", 0, 0, 300);
-            var tp = new ThemePicker(cfg) { Font = UI.F(9.5f, true), Bounds = new Rectangle(0, 26, CW, 124) };
-            tp.Picked += delegate { Changed(0); };
+            Sec(p, "GÖRÜNÜM STİLİ", 0, 0, 300);
+            var skin = Chips(p, new Rectangle(0, 26, CW, 40), cfg.Skin, v => cfg.Skin = v, 0, "Gaming", "Ofis", "Windows XP", "Windows 7", "macOS");
+
+            Sec(p, "RENK TEMASI  (GAMING)", 0, 84, 300);
+            var tp = new ThemePicker(cfg) { Font = UI.F(9.5f, true), Bounds = new Rectangle(0, 110, CW, 110) };
+            tp.Picked += delegate { if (cfg.Skin != 0) { cfg.Skin = 0; skin.SetSilently(0); } Changed(0); };
             p.Controls.Add(tp);
 
-            Sec(p, "ÖZEL TEMA RENKLERİ", 0, 166, 300);
+            Sec(p, "ÖZEL TEMA RENKLERİ", 0, 234, 300);
             ColorButton c1 = null, c2 = null;
-            c1 = ColorBtn(p, new Rectangle(0, 192, 166, 38), "Renk 1", cfg.CustomA, v => { cfg.CustomA = v; cfg.Theme = "custom"; tp.Invalidate(); }, 0);
-            c2 = ColorBtn(p, new Rectangle(176, 192, 166, 38), "Renk 2", cfg.CustomB, v => { cfg.CustomB = v; cfg.Theme = "custom"; tp.Invalidate(); }, 0);
+            c1 = ColorBtn(p, new Rectangle(0, 260, 166, 38), "Renk 1", cfg.CustomA, v => { cfg.CustomA = v; cfg.Theme = "custom"; tp.Invalidate(); }, 0);
+            c2 = ColorBtn(p, new Rectangle(176, 260, 166, 38), "Renk 2", cfg.CustomB, v => { cfg.CustomB = v; cfg.Theme = "custom"; tp.Invalidate(); }, 0);
 
-            Sec(p, "PANEL ŞEKLİ", 362, 166, 300);
-            var shape = Chips(p, new Rectangle(362, 192, 334, 38), cfg.Shape, v => cfg.Shape = v, 0, "HUD", "Kapsül", "Keskin");
+            Sec(p, "PANEL ŞEKLİ  (GAMING)", 362, 234, 334);
+            var shape = Chips(p, new Rectangle(362, 260, 334, 38), cfg.Shape, v => cfg.Shape = v, 0, "HUD", "Kapsül", "Keskin");
 
-            Sec(p, "EFEKTLER", 0, 248, 300);
-            var glow = Toggle(p, new Rectangle(0, 274, 170, 30), "Neon parlama", cfg.Glow, v => cfg.Glow = v, 0);
-            var scan = Toggle(p, new Rectangle(184, 274, 190, 30), "Tarama çizgileri", cfg.Scanlines, v => cfg.Scanlines = v, 0);
-            var br = Toggle(p, new Rectangle(388, 274, 200, 30), "Köşe çerçeveleri", cfg.Brackets, v => cfg.Brackets = v, 0);
+            Sec(p, "EFEKTLER  (GAMING)", 0, 314, 300);
+            var glow = Toggle(p, new Rectangle(0, 340, 170, 30), "Neon parlama", cfg.Glow, v => cfg.Glow = v, 0);
+            var scan = Toggle(p, new Rectangle(184, 340, 190, 30), "Tarama çizgileri", cfg.Scanlines, v => cfg.Scanlines = v, 0);
+            var br = Toggle(p, new Rectangle(388, 340, 200, 30), "Köşe çerçeveleri", cfg.Brackets, v => cfg.Brackets = v, 0);
 
-            Sec(p, "ARKA PLAN OPAKLIĞI", 0, 320, 300);
-            var op = Slider(p, new Rectangle(0, 344, 420, 34), 40, 100, cfg.BgOpacity, v => "%" + v, v => cfg.BgOpacity = v, 0);
+            Sec(p, "ARKA PLAN OPAKLIĞI", 0, 384, 300);
+            var op = Slider(p, new Rectangle(0, 410, 420, 34), 40, 100, cfg.BgOpacity, v => "%" + v, v => cfg.BgOpacity = v, 0);
 
-            syncs.Add(() => { tp.Invalidate(); c1.Value = cfg.CustomA; c2.Value = cfg.CustomB; shape.SetSilently(cfg.Shape);
+            syncs.Add(() => { skin.SetSilently(cfg.Skin); tp.Invalidate(); c1.Value = cfg.CustomA; c2.Value = cfg.CustomB; shape.SetSilently(cfg.Shape);
                 glow.SetSilently(cfg.Glow); scan.SetSilently(cfg.Scanlines); br.SetSilently(cfg.Brackets); op.SetSilently(cfg.BgOpacity); });
         }
 
         void BuildVolume(Panel p)
         {
-            Sec(p, "GÖSTERGE STİLİ", 0, 0, 300);
+            Sec(p, "GÖSTERGE STİLİ  (GAMING)", 0, 0, 300);
             var st = Chips(p, new Rectangle(0, 26, CW, 42), cfg.VolStyle, v => cfg.VolStyle = v, 0, "Neon Çubuk", "LED Segment", "Dairesel", "Ekolayzer");
             Sec(p, "SES ADIMI", 0, 90, 300);
             var step = Slider(p, new Rectangle(0, 116, 420, 34), 1, 10, cfg.Step, v => "%" + v, v => cfg.Step = v, 0);
             Sec(p, "SESSİZ RENGİ", 0, 172, 300);
             var mc = ColorBtn(p, new Rectangle(0, 198, 200, 38), "Sessiz rengi", cfg.MuteColor, v => cfg.MuteColor = v, 0);
             Hint(p, "Ses tuşlarına her basışta ses, seçtiğiniz adım kadar değişir. Tuşu basılı tutarsanız sürekli değişir. " +
-                    "Ekolayzer stilinde çubuklar gösterge açıkken canlı olarak oynar.", 0, 254, 600, 48);
+                    "Gösterge stilleri Gaming görünümünde kullanılır; diğer görünümlerin kendi tasarımı vardır.", 0, 254, 640, 48);
             syncs.Add(() => { st.SetSilently(cfg.VolStyle); step.SetSilently(cfg.Step); mc.Value = cfg.MuteColor; });
         }
 
         void BuildMic(Panel p)
         {
-            Sec(p, "ANİMASYON STİLİ", 0, 0, 300);
+            Sec(p, "ANİMASYON STİLİ  (GAMING)", 0, 0, 300);
             var st = Chips(p, new Rectangle(0, 26, CW, 42), cfg.MicStyle, v => cfg.MicStyle = v, 1, "Nabız", "Glitch", "Radar", "Dalga");
             Sec(p, "RENKLER", 0, 90, 300);
             var on = ColorBtn(p, new Rectangle(0, 116, 200, 38), "Açık rengi", cfg.MicOnColor, v => cfg.MicOnColor = v, 1);
@@ -250,6 +406,81 @@ namespace TufKeys
             Hint(p, "Rozet, toplantı veya oyun sırasında mikrofonunuzun kapalı olduğunu sürekli hatırlatır.", 0, 290, 600, 40);
             syncs.Add(() => { st.SetSilently(cfg.MicStyle); on.Value = cfg.MicOnColor; off.Value = cfg.MicOffColor;
                 badge.SetSilently(cfg.MicBadge); corner.SetSilently(cfg.BadgeCorner); });
+        }
+
+        void BuildMedia(Panel p)
+        {
+            Sec(p, "ŞU AN ÇALAN", 0, 0, 300);
+            nowPlaying = new NowPlaying { Font = UI.F(9.5f, false), Bounds = new Rectangle(0, 26, CW, 64) };
+            if (!app.Media.Supported) nowPlaying.Empty = "Bu Windows sürümünde medya bilgisi alınamıyor (Windows 10 1809 veya üstü gerekir)";
+            p.Controls.Add(nowPlaying);
+            Sec(p, "GÖSTERGE", 0, 108, 300);
+            Toggle(p, new Rectangle(0, 134, 520, 30), "Şarkı ya da video değişince göster", cfg.MediaOn, v => cfg.MediaOn = v, 2);
+            Toggle(p, new Rectangle(0, 168, 520, 30), "Kapak görselini göster", cfg.MediaArt, v => cfg.MediaArt = v, 2);
+            Toggle(p, new Rectangle(0, 202, 620, 30), "Medya tuşlarına basınca göster (oynat / duraklat, sonraki, önceki)", cfg.MediaKeys, v => cfg.MediaKeys = v, 2);
+            Sec(p, "DESTEKLENEN UYGULAMALAR", 0, 250, 300);
+            Hint(p, "YouTube, YouTube Music, Spotify, Twitch, Kick, Netflix, Prime Video, Disney+, SoundCloud, Deezer, Apple Music, " +
+                    "BluTV, Exxen, puhutv, VLC, Medya Oynatıcı ve Windows'a medya bilgisi gönderen diğer uygulamalar. " +
+                    "Tarayıcıdaki platform adı, o sekmenin pencere başlığından tanınır; tanınamazsa tarayıcının adı gösterilir.", 0, 276, CW, 70);
+        }
+
+        void BuildKbd(Panel p)
+        {
+            bool asus = app.HasAsus, rgb = asus && AsusAcpi.RgbSupported;
+            Sec(p, "DONANIM", 0, 0, 300);
+            var hw = new InfoBox { Glyph = "", Font = UI.F(9.5f, true), Bounds = new Rectangle(0, 26, CW, 40),
+                Text = asus ? "ASUS klavye ışığı bulundu   •   RGB renk: " + (rgb ? "destekleniyor" : "desteklenmiyor")
+                            : "Desteklenen klavye ışığı bulunamadı (şu an ASUS laptoplar destekleniyor)" };
+            p.Controls.Add(hw);
+
+            Toggle(p, new Rectangle(0, 80, 400, 30), "Klavye ışığı değişince göstergeyi göster", cfg.KbdOsd, v => cfg.KbdOsd = v, 3);
+
+            Sec(p, "PARLAKLIK", 0, 124, 300);
+            kbdChips = new GChips("Kapalı", "1", "2", "3") { Font = UI.F(9.5f, true), Bounds = new Rectangle(0, 150, 420, 36), Enabled = asus };
+            kbdChips.SetSilently(asus ? AsusAcpi.KbdLevel : -1);
+            kbdChips.SelectedChanged += delegate { app.SetKbdLevel(kbdChips.Selected); };
+            p.Controls.Add(kbdChips);
+
+            Sec(p, "KLAVYE RENGİ  (RGB)", 0, 204, 300);
+            var sw = new SwatchRow { Bounds = new Rectangle(0, 230, 430, 38), Selected = cfg.KbdColor, Enabled = rgb };
+            var custom = ColorBtn(p, new Rectangle(446, 230, 250, 38), "Özel renk", cfg.KbdColor, v => { cfg.KbdColor = v; sw.Selected = v; sw.Invalidate(); }, 3);
+            custom.Enabled = rgb;
+            sw.Picked += c => { cfg.KbdColor = c; custom.Value = c; cfg.Notify(); };
+            p.Controls.Add(sw);
+            var mode = Chips(p, new Rectangle(0, 280, 340, 36), cfg.KbdMode, v => cfg.KbdMode = v, 3, "Sabit", "Nefes", "Renk döngüsü");
+            var speed = Chips(p, new Rectangle(356, 280, 340, 36), cfg.KbdSpeed, v => cfg.KbdSpeed = v, 3, "Yavaş", "Normal", "Hızlı");
+            mode.Enabled = speed.Enabled = rgb;
+
+            var apply = new GButton { Primary = true, Text = "Rengi uygula", Glyph = "", Font = UI.F(9.5f, true), Bounds = new Rectangle(0, 330, 170, 38), Enabled = rgb };
+            apply.Click += delegate
+            {
+                bool ok = AsusAcpi.SetRgb(cfg.KbdColor, cfg.KbdMode, cfg.KbdSpeed);
+                apply.Text = ok ? "Uygulandı" : "Uygulanamadı";
+                var t = new Timer { Interval = 1500 };
+                t.Tick += delegate { t.Stop(); t.Dispose(); if (!apply.IsDisposed) { apply.Text = "Rengi uygula"; apply.Invalidate(); } };
+                t.Start(); apply.Invalidate();
+            };
+            p.Controls.Add(apply);
+            var onStart = Toggle(p, new Rectangle(186, 334, 300, 30), "Açılışta otomatik uygula", cfg.KbdApplyOnStart, v => cfg.KbdApplyOnStart = v, 3);
+            onStart.Enabled = rgb;
+            Hint(p, "Armoury Crate / Aura Sync açıksa rengi kendi ayarına geri döndürebilir. Tek renkli (beyaz) aydınlatmalı klavyelerde yalnızca parlaklık değişir.", 0, 380, CW, 44);
+        }
+
+        void BuildFan(Panel p)
+        {
+            bool asus = app.HasAsus;
+            Sec(p, "DURUM", 0, 0, 300);
+            fanStatus = new InfoBox { Glyph = "", Font = UI.F(9.5f, true), Bounds = new Rectangle(0, 26, CW, 40),
+                Text = asus ? "Okunuyor…" : "Fan bilgisi okunamıyor (şu an ASUS laptoplar destekleniyor)" };
+            p.Controls.Add(fanStatus);
+            Toggle(p, new Rectangle(0, 82, 460, 30), "Fan modu değişince göstergeyi göster (Fn + F5)", cfg.FanOsd, v => cfg.FanOsd = v, 4);
+            Toggle(p, new Rectangle(0, 116, 460, 30), "Göstergede fan hızlarını (RPM) göster", cfg.FanRpm, v => cfg.FanRpm = v, 4);
+            Sec(p, "FAN MODU", 0, 164, 300);
+            fanChips = new GChips("Sessiz", "Dengeli", "Turbo") { Font = UI.F(10f, true), Bounds = new Rectangle(0, 190, CW, 42), Enabled = asus };
+            fanChips.SelectedChanged += delegate { app.SetPerf(fanChips.Selected == 0 ? 2 : fanChips.Selected == 2 ? 1 : 0); };
+            p.Controls.Add(fanChips);
+            Hint(p, "Modu Fn + F5 ile ya da buradan değiştirebilirsiniz. Turbo modu daha yüksek performans ve fan sesi demektir. " +
+                    "Armoury Crate açıksa mod onun ayarlarına göre de değişebilir; gösterge her iki durumda da çıkar.", 0, 248, CW, 60);
         }
 
         void BuildKeys(Panel p)
@@ -268,11 +499,11 @@ namespace TufKeys
             Toggle(p, new Rectangle(0, 114, 420, 30), "Windows mikrofon komutunu dinle (APPCOMMAND)", cfg.AppCommand, v => cfg.AppCommand = v, 1);
 
             Sec(p, "TUŞ TESTİ — SON BASILAN TUŞLAR", 0, 160, 400);
-            log.Bounds = new Rectangle(0, 186, CW, 124);
+            log.Bounds = new Rectangle(0, 186, CW, 170);
             log.BackColor = UI.Card; log.ForeColor = UI.Dim; log.BorderStyle = BorderStyle.None;
             log.Font = new Font(Gfx.Mono, 9f); log.IntegralHeight = false;
             p.Controls.Add(log);
-            Hint(p, "Mikrofon tuşu ASUS sürücüsüyle zaten çalışıyorsa atama gerekmez.", 0, 316, 600, 22);
+            Hint(p, "Mikrofon tuşu kendiliğinden çalışıyorsa atama gerekmez. Tuşa basınca bu listede hiçbir şey görünmüyorsa tuş Windows'a ulaşmıyor demektir.", 0, 364, CW, 40);
         }
 
         void BuildGeneral(Panel p)
@@ -300,7 +531,8 @@ namespace TufKeys
                 preview.Poke(0);
             };
             p.Controls.Add(reset);
-            var ver = new Label { Text = "TufKeys v1.1  •  github.com/mertkulatr/TufKeys", ForeColor = UI.Dim, BackColor = Color.Transparent, Font = UI.F(8.5f, false), AutoSize = true, Location = new Point(400, 300) };
+            Hint(p, "Medya süresi: şarkı / video göstergesi, uzun başlıkların kayabilmesi için en az 4,5 saniye ekranda kalır.", 0, 344, CW, 22);
+            var ver = new Label { Text = Settings.AppName + " v2.0  •  github.com/mertkulatr", ForeColor = UI.Dim, BackColor = Color.Transparent, Font = UI.F(8.5f, false), AutoSize = true, Location = new Point(420, 300) };
             p.Controls.Add(ver);
         }
 
@@ -345,25 +577,22 @@ namespace TufKeys
                 g.FillRectangle(b, 0, th - 1, ClientSize.Width, 1.5f);
             using (var pen = new Pen(UI.Border)) g.DrawLine(pen, nw, th, nw, ClientSize.Height);
 
-            // logo
             var lr = new RectangleF(18 * s, 12 * s, 32 * s, 32 * s);
             using (var path = Gfx.Chamfer4(lr, 7 * s))
             {
                 using (var pen = new Pen(Gfx.A(UI.A, 0.3f), 6 * s) { LineJoin = LineJoin.Round }) g.DrawPath(pen, path);
                 using (var b = new LinearGradientBrush(lr, UI.A, UI.B, 45f)) g.FillPath(b, path);
             }
-            using (var f = new Font(UI.Icons, 12f))
-            using (var b = new SolidBrush(UI.On(UI.A))) g.DrawString("", f, b, lr, UI.Center);
             using (var f = UI.F(15f, true))
             {
-                using (var b = new SolidBrush(UI.A)) g.DrawString("TUF", f, b, 60 * s, 6 * s);
-                float w = g.MeasureString("TUF", f).Width - 6 * s;
-                using (var b = new SolidBrush(UI.Text)) g.DrawString("KEYS", f, b, 60 * s + w, 6 * s);
+                using (var b = new SolidBrush(UI.On(UI.A))) g.DrawString("N", f, b, lr, UI.Center);
+                using (var b = new SolidBrush(UI.A)) g.DrawString("NOVA", f, b, 60 * s, 6 * s);
+                float w = g.MeasureString("NOVA", f).Width - 6 * s;
+                using (var b = new SolidBrush(UI.Text)) g.DrawString("HUD", f, b, 60 * s + w, 6 * s);
             }
             using (var f = UI.F(7.5f, true))
-            using (var b = new SolidBrush(UI.Dim)) Gfx.DrawSpaced(g, "SES & MİKROFON KONTROL", f, b, 63 * s, 33 * s, 1.5f * s);
+            using (var b = new SolidBrush(UI.Dim)) Gfx.DrawSpaced(g, "SES • MİKROFON • MEDYA • DONANIM", f, b, 63 * s, 33 * s, 1.5f * s);
 
-            // nav alt bilgi
             using (var f = UI.F(8f, false))
             using (var b = new SolidBrush(UI.Dim)) g.DrawString("Ayarlar anında kaydedilir", f, b, 20 * s, ClientSize.Height - 34 * s);
 
@@ -372,6 +601,7 @@ namespace TufKeys
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
+            live.Stop(); live.Dispose();
             app.Learned -= OnLearned;
             app.KeyLogged -= OnKey;
             cfg.Changed -= OnCfgChanged;

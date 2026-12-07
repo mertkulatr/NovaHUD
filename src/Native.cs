@@ -1,7 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 
-namespace TufKeys
+namespace NovaHUD
 {
     // =====================================================================
     //  Windows Core Audio (COM)

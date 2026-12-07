@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace TufKeys
+namespace NovaHUD
 {
     class App : ApplicationContext
     {
@@ -54,13 +54,20 @@ namespace TufKeys
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Çıkış", null, delegate { ExitThread(); });
             foreach (ToolStripItem it in menu.Items) it.Padding = new Padding(6, 5, 18, 5);
-            tray = new NotifyIcon { Icon = TrayIcon, Text = "TufKeys - ses ve mikrofon tuşları", Visible = !quiet, ContextMenuStrip = menu };
+            tray = new NotifyIcon { Icon = TrayIcon, Text = "NovaHUD - ses, mikrofon ve medya göstergesi", Visible = !quiet, ContextMenuStrip = menu };
             tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) PreviewVolume(); };
             tray.DoubleClick += delegate { OpenSettings(); };
 
             Cfg.Changed += OnSettingsChanged;
             poll = new System.Windows.Forms.Timer { Interval = 200 };
+            hwPoll = new System.Windows.Forms.Timer { Interval = 500 };
+            Media = new MediaWatcher();
             if (quiet) return;
+
+            Settings.MigrateAutoStart();
+            Media.TrackChanged += m => osd.BeginInvoke(new Action(() => { if (Cfg.MediaOn) osd.ShowMedia(m); }));
+            try { Media.Start(); } catch { Media.Supported = false; }
+            StartHardware();
 
             proc = HookProc;
             hook = Native.SetWindowsHookEx(WH_KEYBOARD_LL, proc, Native.GetModuleHandle(null), 0);
@@ -81,8 +88,93 @@ namespace TufKeys
             poll.Start();
             StartAsusWatcher();
 
-            tray.ShowBalloonTip(2500, "TufKeys çalışıyor", "Ayarlar ve tema seçimi için tepsi simgesine çift tıklayın.", ToolTipIcon.Info);
+            tray.ShowBalloonTip(2500, "NovaHUD çalışıyor", "Ayarlar, görünüm ve tema seçimi için tepsi simgesine çift tıklayın.", ToolTipIcon.Info);
         }
+
+        // ---------- Medya ----------
+        public MediaWatcher Media;
+        readonly System.Windows.Forms.Timer hwPoll;
+
+        // ---------- ASUS donanımı: klavye ışığı ve fan modu ----------
+        public bool HasAsus { get { return AsusAcpi.Available && AsusAcpi.KbdLevel >= 0; } }
+        int lastKbd = -2, lastPerf = -2;
+        double lastKbdEvMs = -1000;
+
+        void StartHardware()
+        {
+            if (!AsusAcpi.Available) { Log("ASUS ACPI arayüzü yok: klavye ışığı / fan özellikleri kapalı"); return; }
+            lastKbd = AsusAcpi.KbdLevel;
+            lastPerf = AsusAcpi.Perf;
+            Log("ASUS ACPI: klavye ışığı=" + lastKbd + " fan modu=" + lastPerf + " RGB=" + AsusAcpi.RgbSupported);
+            if (Cfg.KbdApplyOnStart && AsusAcpi.RgbSupported) AsusAcpi.SetRgb(Cfg.KbdColor, Cfg.KbdMode, Cfg.KbdSpeed);
+            hwPoll.Tick += delegate
+            {
+                int k = AsusAcpi.KbdLevel;
+                if (k >= 0 && lastKbd >= 0 && k != lastKbd && Cfg.KbdOsd) osd.ShowKbd(k, 3);
+                if (k >= 0) lastKbd = k;
+                int p = AsusAcpi.Perf;
+                if (p >= 0 && lastPerf >= 0 && p != lastPerf && Cfg.FanOsd) osd.ShowFan(p, FanText());
+                if (p >= 0) lastPerf = p;
+            };
+            hwPoll.Start();
+        }
+
+        public string FanText()
+        {
+            int c = AsusAcpi.FanRpm(false), g = AsusAcpi.FanRpm(true);
+            if (c < 0 && g < 0) return null;
+            if (g <= 0) return "CPU " + c + " RPM";
+            return "CPU " + c + "  •  GPU " + g + " RPM";
+        }
+
+        /// Klavye ışığı tuşu (ASUS olayı 0xC4 / 0xC5): ASUS yazılımı değiştirmezse biz değiştiririz
+        void KbdKey(int dir)
+        {
+            double now = sinceStart.Elapsed.TotalMilliseconds;
+            if (now - lastKbdEvMs < 120) return;
+            lastKbdEvMs = now;
+            int before = AsusAcpi.KbdLevel;
+            if (before < 0) return;
+            var t = new System.Windows.Forms.Timer { Interval = 250 };
+            t.Tick += delegate
+            {
+                t.Stop(); t.Dispose();
+                int cur = AsusAcpi.KbdLevel;
+                if (cur == before)
+                {
+                    cur = Math.Max(0, Math.Min(3, before + dir));
+                    if (cur != before) AsusAcpi.SetKbdLevel(cur);
+                }
+                lastKbd = cur;
+                if (Cfg.KbdOsd) osd.ShowKbd(cur, 3);
+            };
+            t.Start();
+        }
+
+        /// Fn+F5 (ASUS olayı 0xAE): ASUS yazılımı modu değiştirmezse biz döndürürüz
+        void FanKey()
+        {
+            int before = AsusAcpi.Perf;
+            if (before < 0) return;
+            var t = new System.Windows.Forms.Timer { Interval = 450 };
+            t.Tick += delegate
+            {
+                t.Stop(); t.Dispose();
+                int cur = AsusAcpi.Perf;
+                if (cur == before) { cur = AsusAcpi.NextPerf(before); AsusAcpi.SetPerf(cur); }
+                lastPerf = cur;
+                if (Cfg.FanOsd) osd.ShowFan(cur, FanText());
+            };
+            t.Start();
+        }
+
+        public void SetKbdLevel(int lvl) { if (AsusAcpi.SetKbdLevel(lvl)) { lastKbd = lvl; if (Cfg.KbdOsd) osd.ShowKbd(lvl, 3); } }
+        public void SetPerf(int mode) { if (AsusAcpi.SetPerf(mode)) { lastPerf = mode; if (Cfg.FanOsd) osd.ShowFan(mode, FanText()); } }
+        public void PreviewMedia() { var m = Media.Current; if (m != null) osd.ShowMedia(m); }
+        public void PreviewKbd() { int k = AsusAcpi.KbdLevel; if (k >= 0) osd.ShowKbd(k, 3); }
+        public void PreviewFan() { int p = AsusAcpi.Perf; if (p >= 0) osd.ShowFan(p, FanText()); }
+        public int CurrentPerf { get { return lastPerf; } }
+        public int CurrentKbd { get { return lastKbd; } }
 
         void OnSettingsChanged()
         {
@@ -92,7 +184,7 @@ namespace TufKeys
         }
 
         // ---------- Günlük ----------
-        static string LogPath { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TufKeys", "log.txt"); } }
+        static string LogPath { get { return Path.Combine(Settings.Dir, "log.txt"); } }
 
         void Log(string s)
         {
@@ -131,6 +223,9 @@ namespace TufKeys
         void OnAsusEvent(int id)
         {
             Log(string.Format("ASUS olayı: 0x{0:X2} ({0})", id));
+            if (id == 0xC4) { KbdKey(1); return; }
+            if (id == 0xC5) { KbdKey(-1); return; }
+            if (id == 0xAE) { FanKey(); return; }
             if (id != 0x7C || !Cfg.AsusWmi) return;
             double nowMs = sinceStart.Elapsed.TotalMilliseconds;
             if (nowMs - lastAsusMicMs < 250) return;
@@ -206,6 +301,10 @@ namespace TufKeys
                     return new IntPtr(1);   // Windows'un kendi göstergesini engelle
                 }
 
+                // Medya tuşları (sonraki, önceki, durdur, oynat/duraklat): yutulmaz, yalnızca gösterge tetiklenir
+                if (down && vk >= 0xB0 && vk <= 0xB3 && Cfg.MediaOn && Cfg.MediaKeys)
+                    osd.BeginInvoke(new Action(MediaKey));
+
                 if (Cfg.MicVk != 0 && vk == Cfg.MicVk)
                 {
                     if (down && CurrentMods() == Cfg.MicMods)
@@ -218,6 +317,13 @@ namespace TufKeys
                 }
             }
             return Native.CallNextHookEx(hook, nCode, wParam, lParam);
+        }
+
+        void MediaKey()
+        {
+            var t = new System.Windows.Forms.Timer { Interval = 700 };
+            t.Tick += delegate { t.Stop(); t.Dispose(); Media.RequestNow(); };
+            t.Start();
         }
 
         void OnAppCommand(int cmd)
@@ -260,7 +366,7 @@ namespace TufKeys
         public void ToggleMic()
         {
             int cur = Audio.GetMic();
-            if (cur < 0) { tray.ShowBalloonTip(2000, "TufKeys", "Mikrofon bulunamadı.", ToolTipIcon.Warning); return; }
+            if (cur < 0) { tray.ShowBalloonTip(2000, "NovaHUD", "Mikrofon bulunamadı.", ToolTipIcon.Warning); return; }
             bool mute = cur == 0;
             Audio.SetMic(mute);
             lastMic = mute ? 1 : 0;
@@ -336,7 +442,7 @@ namespace TufKeys
         {
             if (hook != IntPtr.Zero) Native.UnhookWindowsHookEx(hook);
             try { if (asusWatcher != null) { asusWatcher.Stop(); asusWatcher.Dispose(); } } catch { }
-            poll.Stop();
+            poll.Stop(); hwPoll.Stop(); Media.Stop();
             tray.Visible = false;
             tray.Dispose();
             if (settingsForm != null && !settingsForm.IsDisposed) settingsForm.Close();
@@ -372,11 +478,11 @@ namespace TufKeys
             }
 
             bool created;
-            using (var mutex = new Mutex(true, "TufKeys_SingleInstance", out created))
+            using (var mutex = new Mutex(true, "NovaHUD_SingleInstance", out created))
             {
                 if (!created)
                 {
-                    MessageBox.Show("TufKeys zaten çalışıyor (sistem tepsisine bakın).", "TufKeys", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show("NovaHUD zaten çalışıyor (sistem tepsisine bakın).", "NovaHUD", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
                 try { Native.SetProcessDPIAware(); } catch { }

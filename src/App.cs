@@ -1,0 +1,392 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace TufKeys
+{
+    class App : ApplicationContext
+    {
+        const int WH_KEYBOARD_LL = 13, WM_KEYDOWN = 0x100, WM_KEYUP = 0x101, WM_SYSKEYDOWN = 0x104, WM_SYSKEYUP = 0x105;
+        const int VK_VOLUME_MUTE = 0xAD, VK_VOLUME_DOWN = 0xAE, VK_VOLUME_UP = 0xAF;
+        const int APPCOMMAND_MICROPHONE_VOLUME_MUTE = 24, APPCOMMAND_MIC_ON_OFF_TOGGLE = 44;
+
+        public readonly Settings Cfg;
+        public Icon TrayIcon;
+        public event Action<int, int> Learned;
+        public event Action<string> KeyLogged;
+
+        readonly Osd osd;
+        readonly MicBadge badge;
+        readonly NotifyIcon tray;
+        readonly Native.LowLevelKeyboardProc proc;
+        readonly IntPtr hook;
+        readonly System.Windows.Forms.Timer poll;
+        readonly Stopwatch sinceStart = Stopwatch.StartNew();
+        SettingsForm settingsForm;
+        System.Management.ManagementEventWatcher asusWatcher;
+        bool learning, micKeyHeld;
+        int lastMic = -2, lastVolDir;
+        double lastVolMs = -1000, lastAsusMicMs = -1000;
+        DateTime lastAppCmd = DateTime.MinValue;
+        string lastIconTheme;
+
+        public App() : this(false) { }
+
+        /// quiet: ekran görüntüsü modu; kanca, tepsi ve dinleyiciler kurulmaz
+        public App(bool quiet)
+        {
+            Cfg = Settings.Load();
+            UI.A = Cfg.UiA; UI.B = Cfg.UiB;
+            osd = new Osd(Cfg);
+            osd.AppCommand += OnAppCommand;
+            badge = new MicBadge(Cfg);
+
+            RefreshIcon();
+            var menu = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), ShowImageMargin = false, Font = UI.F(10f, false), BackColor = UI.Side, ForeColor = UI.Text };
+            menu.Items.Add("Ayarlar", null, delegate { OpenSettings(); });
+            menu.Items.Add("Mikrofonu aç / kapat", null, delegate { ToggleMic(); });
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Çıkış", null, delegate { ExitThread(); });
+            foreach (ToolStripItem it in menu.Items) it.Padding = new Padding(6, 5, 18, 5);
+            tray = new NotifyIcon { Icon = TrayIcon, Text = "TufKeys - ses ve mikrofon tuşları", Visible = !quiet, ContextMenuStrip = menu };
+            tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) PreviewVolume(); };
+            tray.DoubleClick += delegate { OpenSettings(); };
+
+            Cfg.Changed += OnSettingsChanged;
+            poll = new System.Windows.Forms.Timer { Interval = 200 };
+            if (quiet) return;
+
+            proc = HookProc;
+            hook = Native.SetWindowsHookEx(WH_KEYBOARD_LL, proc, Native.GetModuleHandle(null), 0);
+
+            lastMic = Audio.GetMic();
+            if (lastMic == 1) badge.SetMuted(true);
+            poll.Tick += delegate
+            {
+                int m = Audio.GetMic();
+                if (m >= 0 && lastMic >= 0 && m != lastMic)
+                {
+                    Log("Mikrofon durumu dışarıdan değişti: " + (m == 1 ? "kapalı" : "açık"));
+                    osd.ShowMic(m == 1);
+                    badge.SetMuted(m == 1);
+                }
+                lastMic = m;
+            };
+            poll.Start();
+            StartAsusWatcher();
+
+            tray.ShowBalloonTip(2500, "TufKeys çalışıyor", "Ayarlar ve tema seçimi için tepsi simgesine çift tıklayın.", ToolTipIcon.Info);
+        }
+
+        void OnSettingsChanged()
+        {
+            UI.A = Cfg.UiA; UI.B = Cfg.UiB;
+            badge.Refresh2();
+            RefreshIcon();
+        }
+
+        // ---------- Günlük ----------
+        static string LogPath { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TufKeys", "log.txt"); } }
+
+        void Log(string s)
+        {
+            string line = DateTime.Now.ToString("HH:mm:ss.fff") + "  " + s;
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(LogPath));
+                var fi = new FileInfo(LogPath);
+                if (fi.Exists && fi.Length > 200000) fi.Delete();
+                File.AppendAllText(LogPath, line + "\r\n");
+            }
+            catch { }
+            if (KeyLogged != null) KeyLogged(line);
+        }
+
+        // ---------- ASUS ATK WMI (mikrofon tuşu: EventID 0x7C) ----------
+        void StartAsusWatcher()
+        {
+            try
+            {
+                asusWatcher = new System.Management.ManagementEventWatcher(
+                    new System.Management.ManagementScope(@"root\wmi"),
+                    new System.Management.WqlEventQuery("SELECT * FROM AsusAtkWmiEvent"));
+                asusWatcher.EventArrived += (s, e) =>
+                {
+                    int id = -1;
+                    try { id = Convert.ToInt32(e.NewEvent["EventID"]); } catch { }
+                    osd.BeginInvoke(new Action(() => OnAsusEvent(id)));
+                };
+                asusWatcher.Start();
+                Log("ASUS WMI dinleyici başladı");
+            }
+            catch (Exception ex) { Log("ASUS WMI dinleyici başlatılamadı: " + ex.Message); }
+        }
+
+        void OnAsusEvent(int id)
+        {
+            Log(string.Format("ASUS olayı: 0x{0:X2} ({0})", id));
+            if (id != 0x7C || !Cfg.AsusWmi) return;
+            double nowMs = sinceStart.Elapsed.TotalMilliseconds;
+            if (nowMs - lastAsusMicMs < 250) return;
+            lastAsusMicMs = nowMs;
+            int before = Audio.GetMic();
+            var t = new System.Windows.Forms.Timer { Interval = 350 };
+            t.Tick += delegate
+            {
+                t.Stop(); t.Dispose();
+                if (Audio.GetMic() == before) ToggleMic();
+                else Log("Mikrofonu ASUS yazılımı değiştirdi");
+            };
+            t.Start();
+        }
+
+        // ---------- Klavye kancası ----------
+        static int CurrentMods()
+        {
+            int m = 0;
+            if (Native.GetAsyncKeyState(0x11) < 0) m |= 1;
+            if (Native.GetAsyncKeyState(0x12) < 0) m |= 2;
+            if (Native.GetAsyncKeyState(0x10) < 0) m |= 4;
+            if (Native.GetAsyncKeyState(0x5B) < 0 || Native.GetAsyncKeyState(0x5C) < 0) m |= 8;
+            return m;
+        }
+
+        static bool IsModifier(int vk)
+        {
+            return vk == 0x10 || vk == 0x11 || vk == 0x12 || (vk >= 0xA0 && vk <= 0xA5) || vk == 0x5B || vk == 0x5C;
+        }
+
+        IntPtr HookProc(int nCode, IntPtr wParam, IntPtr lParam)
+        {
+            if (nCode >= 0)
+            {
+                int msg = wParam.ToInt32();
+                var k = (Native.KBDLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Native.KBDLLHOOKSTRUCT));
+                int vk = (int)k.vkCode;
+                bool down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
+                bool up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
+
+                // Özel tuşlar (medya/ses, F13-F24) dosyaya da yazılır; normal tuşlar yalnızca ayarlar penceresinde görünür.
+                bool special = (vk >= 0xA6 && vk <= 0xB7) || (vk >= 0x7C && vk <= 0x87) || vk == 0xFF;
+                if (down && (special || KeyLogged != null))
+                {
+                    string line = string.Format("Tuş VK 0x{0:X2}  scan 0x{1:X2}  {2,-18}{3}", vk, k.scanCode, ((Keys)vk).ToString(),
+                        (k.flags & 0x10) != 0 ? " [enjekte]" : "");
+                    if (special) osd.BeginInvoke(new Action(() => Log(line)));
+                    else osd.BeginInvoke(new Action(() => { if (KeyLogged != null) KeyLogged(line); }));
+                }
+
+                if (learning && down && !IsModifier(vk))
+                {
+                    learning = false;
+                    if (vk == 0x1B) { osd.BeginInvoke(new Action(() => { if (Learned != null) Learned(Cfg.MicVk, Cfg.MicMods); })); return new IntPtr(1); }
+                    int mods = CurrentMods();
+                    osd.BeginInvoke(new Action(() =>
+                    {
+                        Cfg.MicVk = vk; Cfg.MicMods = mods; Cfg.Save();
+                        if (Learned != null) Learned(vk, mods);
+                    }));
+                    micKeyHeld = true;
+                    return new IntPtr(1);
+                }
+
+                if (vk == VK_VOLUME_UP || vk == VK_VOLUME_DOWN || vk == VK_VOLUME_MUTE)
+                {
+                    if (down)
+                    {
+                        int dir = vk == VK_VOLUME_UP ? 1 : (vk == VK_VOLUME_DOWN ? -1 : 0);
+                        osd.BeginInvoke(new Action(() => VolumeKey(dir)));
+                    }
+                    return new IntPtr(1);   // Windows'un kendi göstergesini engelle
+                }
+
+                if (Cfg.MicVk != 0 && vk == Cfg.MicVk)
+                {
+                    if (down && CurrentMods() == Cfg.MicMods)
+                    {
+                        if (!micKeyHeld) osd.BeginInvoke(new Action(ToggleMic));
+                        micKeyHeld = true;
+                        return new IntPtr(1);
+                    }
+                    if (up && micKeyHeld) { micKeyHeld = false; return new IntPtr(1); }
+                }
+            }
+            return Native.CallNextHookEx(hook, nCode, wParam, lParam);
+        }
+
+        void OnAppCommand(int cmd)
+        {
+            Log("APPCOMMAND: " + cmd);
+            if (!Cfg.AppCommand) return;
+            if (cmd != APPCOMMAND_MICROPHONE_VOLUME_MUTE && cmd != APPCOMMAND_MIC_ON_OFF_TOGGLE) return;
+            if ((DateTime.Now - lastAppCmd).TotalMilliseconds < 150) return;
+            lastAppCmd = DateTime.Now;
+            ToggleMic();
+        }
+
+        // ---------- Eylemler ----------
+        void VolumeKey(int dir)
+        {
+            float lvl; bool mute;
+            if (!Audio.GetSpeaker(out lvl, out mute)) return;
+            if (dir == 0)
+            {
+                mute = !mute;
+                Audio.SetSpeakerMute(mute);
+            }
+            else
+            {
+                double nowMs = sinceStart.Elapsed.TotalMilliseconds;
+                if (dir == lastVolDir && nowMs - lastVolMs < 25) return;
+                lastVolDir = dir; lastVolMs = nowMs;
+
+                int cur = (int)Math.Round(lvl * 100);
+                int np = Math.Max(0, Math.Min(100, cur + dir * Cfg.Step));
+                float nl = np / 100f;
+                bool? newMute = null;
+                if (mute && dir > 0) { newMute = false; mute = false; }
+                Audio.SetSpeaker(nl, newMute);
+                lvl = nl;
+            }
+            osd.ShowVolume(lvl, mute);
+        }
+
+        public void ToggleMic()
+        {
+            int cur = Audio.GetMic();
+            if (cur < 0) { tray.ShowBalloonTip(2000, "TufKeys", "Mikrofon bulunamadı.", ToolTipIcon.Warning); return; }
+            bool mute = cur == 0;
+            Audio.SetMic(mute);
+            lastMic = mute ? 1 : 0;
+            osd.ShowMic(mute);
+            badge.SetMuted(mute);
+        }
+
+        public void PreviewVolume()
+        {
+            float lvl; bool mute;
+            if (Audio.GetSpeaker(out lvl, out mute)) osd.ShowVolume(lvl, mute);
+        }
+
+        public void PreviewMic()
+        {
+            int m = Audio.GetMic();
+            if (m >= 0) osd.ShowMic(m == 1);
+        }
+
+        public void StartLearning() { learning = true; }
+        public void CancelLearning() { learning = false; }
+
+        public void OpenSettings()
+        {
+            if (settingsForm == null || settingsForm.IsDisposed)
+            {
+                settingsForm = new SettingsForm(this);
+                settingsForm.Show();
+            }
+            if (settingsForm.WindowState == FormWindowState.Minimized) settingsForm.WindowState = FormWindowState.Normal;
+            settingsForm.Activate();
+        }
+
+        // ---------- Tepsi simgesi (tema renginde) ----------
+        void RefreshIcon()
+        {
+            string key = Cfg.Theme + Cfg.UiA.ToArgb() + Cfg.UiB.ToArgb();
+            if (key == lastIconTheme) return;
+            lastIconTheme = key;
+            var old = TrayIcon;
+            TrayIcon = MakeIcon(Cfg.UiA, Cfg.UiB);
+            if (tray != null) tray.Icon = TrayIcon;
+            if (old != null) old.Dispose();
+        }
+
+        static Icon MakeIcon(Color a, Color b)
+        {
+            using (var bmp = new Bitmap(32, 32, PixelFormat.Format32bppArgb))
+            {
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    using (var br = new LinearGradientBrush(new Rectangle(0, 0, 32, 32), a, b, 45f))
+                    using (var p = Gfx.Chamfer4(new RectangleF(1, 1, 30, 30), 7))
+                        g.FillPath(br, p);
+                    var dark = UI.On(a);
+                    using (var br = new SolidBrush(dark))
+                        g.FillPolygon(br, new[] { new PointF(6, 12.5f), new PointF(11, 12.5f), new PointF(17, 6.5f), new PointF(17, 25.5f), new PointF(11, 19.5f), new PointF(6, 19.5f) });
+                    using (var pen = Gfx.RoundPen(dark, 2.4f))
+                    {
+                        g.DrawArc(pen, 15, 11, 10, 10, -50, 100);
+                        g.DrawArc(pen, 12, 7, 18, 18, -50, 100);
+                    }
+                }
+                IntPtr h = bmp.GetHicon();
+                var ic = (Icon)Icon.FromHandle(h).Clone();
+                Native.DestroyIcon(h);
+                return ic;
+            }
+        }
+
+        protected override void ExitThreadCore()
+        {
+            if (hook != IntPtr.Zero) Native.UnhookWindowsHookEx(hook);
+            try { if (asusWatcher != null) { asusWatcher.Stop(); asusWatcher.Dispose(); } } catch { }
+            poll.Stop();
+            tray.Visible = false;
+            tray.Dispose();
+            if (settingsForm != null && !settingsForm.IsDisposed) settingsForm.Close();
+            badge.Dispose();
+            osd.Dispose();
+            base.ExitThreadCore();
+        }
+    }
+
+    static class Program
+    {
+        [STAThread]
+        static void Main(string[] args)
+        {
+            if (args.Length == 2 && args[0] == "--test")
+            {
+                float l; bool m;
+                bool ok = Audio.GetSpeaker(out l, out m);
+                File.WriteAllText(args[1], string.Format("speaker ok={0} level={1:0.00} mute={2}\r\nmic={3}\r\n", ok, l, m, Audio.GetMic()));
+                return;
+            }
+
+            if (args.Length == 2 && args[0] == "--shots")
+            {
+                try { Native.SetProcessDPIAware(); } catch { }
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                UI.S = LayeredWindow.Dpi;
+                Shots.Run(args[1]);
+                var qa = new App(true);
+                Shots.Form(qa, args[1]);
+                return;
+            }
+
+            bool created;
+            using (var mutex = new Mutex(true, "TufKeys_SingleInstance", out created))
+            {
+                if (!created)
+                {
+                    MessageBox.Show("TufKeys zaten çalışıyor (sistem tepsisine bakın).", "TufKeys", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+                try { Native.SetProcessDPIAware(); } catch { }
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                UI.S = LayeredWindow.Dpi;
+                var app = new App();
+                if (args.Length == 1 && args[0] == "--settings") app.OpenSettings();
+                Application.Run(app);
+            }
+        }
+    }
+}

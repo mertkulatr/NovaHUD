@@ -18,7 +18,7 @@ if not errorlevel 1 (
 )
 
 echo TufKeys derleniyor...
-"%CSC%" /nologo /codepage:65001 /target:winexe /optimize+ /out:TufKeys.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Management.dll TufKeys.cs
+"%CSC%" /nologo /codepage:65001 /target:winexe /optimize+ /out:TufKeys.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Management.dll src\*.cs
 if errorlevel 1 (
     echo [HATA] Derleme basarisiz.
     pause

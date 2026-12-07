@@ -75,23 +75,32 @@ namespace NovaHUD
         public static bool SetKbdLevel(int lvl) { return Set(KbdLight, 0x80 | Math.Max(0, Math.Min(3, lvl))); }
 
         // ---------- Fan / performans modu ----------
-        public static int Perf { get { int v = Get(PerfMode); return v < 0 ? -1 : v & 0xFF; } }
-        public static bool SetPerf(int mode) { return Set(PerfMode, mode); }
+        // Mod kodları Armoury Crate ile aynıdır: 0 Windows, 1 Sessiz, 2 Dengeli (Performans), 3 Turbo, 4 Manuel.
+        public const int FanWindows = 0, FanSilent = 1, FanBalanced = 2, FanTurbo = 3, FanManual = 4;
+
+        /// Modu donanıma yazar. ACPI değerleri modele göre değişir:
+        /// standart: 0 dengeli, 1 turbo, 2 sessiz — alternatif (birçok yeni TUF / Vivobook): 0 dengeli, 1 sessiz, 2 turbo
+        public static bool SetPerf(int mode, bool alt)
+        {
+            int v = mode == FanSilent ? (alt ? 1 : 2) : mode == FanTurbo ? (alt ? 2 : 1) : 0;
+            return Set(PerfMode, v);
+        }
 
         public static string PerfName(int m)
         {
             switch (m)
             {
-                case 0: return "Dengeli";
-                case 1: return "Turbo";
-                case 2: return "Sessiz";
-                case 3: return "Manuel";
+                case FanWindows: return "Windows";
+                case FanSilent: return "Sessiz";
+                case FanBalanced: return "Dengeli";
+                case FanTurbo: return "Turbo";
+                case FanManual: return "Manuel";
                 default: return "Mod " + m;
             }
         }
 
-        /// Sessiz → Dengeli → Turbo → Sessiz
-        public static int NextPerf(int m) { return m == 2 ? 0 : (m == 0 ? 1 : 2); }
+        /// Sessiz → Dengeli → Turbo → Sessiz (Armoury Crate'in Fn+F5 sırası)
+        public static int NextPerf(int m) { return m == FanSilent ? FanBalanced : (m == FanBalanced ? FanTurbo : FanSilent); }
 
         /// RPM; okunamazsa -1
         public static int FanRpm(bool gpu)

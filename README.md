@@ -12,7 +12,7 @@ Her Windows 10 / 11 bilgisayarda çalışır. Klavye ışığı, fan modu ve kla
 
 ## Görünümler
 
-Her satır bir görünüm (Gaming, Ofis, Windows XP, Windows 7, macOS), her sütun bir gösterge (ses, mikrofon, medya, klavye ışığı, fan):
+Her satır bir görünüm (Gaming, Ofis, Windows XP, Windows 7, macOS), her sütun bir gösterge (ses, mikrofon, ses + çalan medya, klavye ışığı, fan):
 
 ![Tüm görünümler](docs/gorunumler.png)
 
@@ -24,16 +24,18 @@ Her satır bir görünüm (Gaming, Ofis, Windows XP, Windows 7, macOS), her süt
 - Mikrofon kapalıyken ekran köşesinde hafifçe yanıp sönen küçük bir rozet kalır.
 
 ### Şu an çalan medya
-- YouTube, YouTube Music, Spotify, Twitch, Kick, Netflix, Prime Video, Disney+, SoundCloud, Deezer, Apple Music, BluTV, Exxen, puhutv, VLC ve Windows'a medya bilgisi gönderen diğer uygulamalarda şarkı ya da video değişince başlığı, sanatçıyı / kanalı, platformu ve kapak görselini gösterir.
+- Ses göstergesinin altında, o an çalan şarkı / videonun başlığı, sanatçısı / kanalı, platformu ve kapak görseli görünür. Şarkı değişince de bu gösterge açılır. YouTube, YouTube Music, Spotify, Twitch, Kick, Netflix, Prime Video, Disney+, SoundCloud, Deezer, Apple Music, BluTV, Exxen, puhutv, VLC ve Windows'a medya bilgisi gönderen diğer uygulamalarda çalışır.
+- **Çift basma:** Ses açma tuşuna çift basınca sonraki parçaya, ses kısma tuşuna çift basınca önceki parçaya geçer (süre ayarlanabilir).
+- **Medya tuşu atama:** Oynat / duraklat, sonraki ve önceki parça için istediğiniz tuşu (Ctrl / Alt / Shift / Win kombinasyonları dahil) Ayarlar → Tuşlar'dan atayabilirsiniz.
 - Uzun başlıklar kayan yazı olarak gösterilir. Gösterge, platformun renginde parlar.
 - Medya tuşlarına (oynat / duraklat, sonraki, önceki) basınca da çıkabilir.
 
-![Medya göstergesi](docs/gaming-medya.png)
+![Ses ve medya göstergesi](docs/gaming-ses-medya.png)
 
 ### Klavye ışığı ve fan (ASUS)
 - Klavye ışığı tuşlarıyla (Fn + ↑ / ↓) parlaklık değişince seviye göstergesi çıkar.
 - **Klavye rengi:** RGB aydınlatmalı ASUS klavyelerde renk, mod (sabit, nefes, renk döngüsü) ve hız seçilip uygulanabilir.
-- Fan modu Fn + F5 ya da ayarlardan değişince (Sessiz, Dengeli, Turbo) dönen fan simgeli gösterge çıkar; isterseniz anlık CPU / GPU fan hızları (RPM) da gösterilir.
+- Fan modu Fn + F5 ya da ayarlardan değişince (Sessiz, Dengeli, Turbo) dönen fan simgeli gösterge çıkar; isterseniz anlık CPU / GPU fan hızları (RPM) da gösterilir. Armoury Crate yüklüyse mod onun kaydından okunur.
 
 | | |
 |---|---|
@@ -106,7 +108,7 @@ Ayarlar `%APPDATA%\NovaHUD\ayarlar.ini` dosyasında tutulur ve değiştirdiğini
 
 1. **ASUS sinyali:** Birçok ASUS modelinde mikrofon tuşu ASUS'un sistem sinyali (`AsusAtkWmiEvent`, kod `0x7C`) olarak gelir. **ASUS System Control Interface** sürücüsü gerekir. ASUS yazılımı mikrofonu zaten kendisi değiştiriyorsa NovaHUD ikinci kez değiştirmez.
 2. **Windows mikrofon komutu (APPCOMMAND):** Bazı klavyeler bu standart komutu gönderir.
-3. **Klavye tuşu:** Tuş normal bir tuş kodu gönderiyorsa Ayarlar → Tuşlar → **Tuşu öğren** ile atayın. Bu yol her marka bilgisayarda çalışır.
+3. **Klavye tuşu:** Tuş normal bir tuş kodu gönderiyorsa Ayarlar → Tuşlar → **Öğren** ile atayın. Bu yol her marka bilgisayarda çalışır.
 
 ## Sorun giderme
 

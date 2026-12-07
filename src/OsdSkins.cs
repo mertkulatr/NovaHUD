@@ -45,7 +45,7 @@ namespace NovaHUD
             using (var b = new SolidBrush(c)) g.DrawString(s, f, b, r, sf);
         }
 
-        static int Intensity(int fan) { return fan == 2 ? 1 : (fan == 1 ? 3 : 2); }
+        static int Intensity(int fan) { return fan == AsusAcpi.FanSilent ? 1 : (fan == AsusAcpi.FanTurbo ? 3 : 2); }
 
         // =====================================================================
         //  Simgeler (renk parametreli)
@@ -328,10 +328,72 @@ namespace NovaHUD
             BuildCard();
             switch (cfg.Skin)
             {
-                case 1: DrawOffice(g, cf); break;
-                case 2: DrawXp(g, cf); break;
-                case 3: DrawWin7(g, cf); break;
-                default: DrawMac(g, cf); break;
+                case 1: DrawOffice(g, cf); if (HasRow) MediaRow(g, Color.FromArgb(28, 28, 28), Color.FromArgb(110, 110, 110), Color.FromArgb(24, 0, 0, 0), fOfT, fOfS, cf, false); break;
+                case 2: DrawXp(g, cf); if (HasRow) MediaRow(g, Color.Black, Color.FromArgb(70, 70, 70), Color.FromArgb(90, 0, 45, 150), fXpB, fXpS, cf, false); break;
+                case 3: DrawWin7(g, cf); if (HasRow) MediaRow(g, Color.White, Color.FromArgb(195, 255, 255, 255), Color.FromArgb(60, 255, 255, 255), fW7T, fW7S, cf, false); break;
+                default: DrawMac(g, cf); if (HasRow) MediaRow(g, Color.White, Color.FromArgb(150, 255, 255, 255), Color.FromArgb(34, 255, 255, 255), fOfT, fMacS, cf, false); break;
+            }
+        }
+
+        static Color Mul(Color c, float k) { return Color.FromArgb((int)(c.A * Gfx.Clamp01(k)), c.R, c.G, c.B); }
+
+        /// Ses göstergesinin altındaki "şu an çalan" satırı (tüm görünümler)
+        void MediaRow(Graphics g, Color text, Color dim, Color sep, Font ft, Font fs, float cf, bool gaming)
+        {
+            var m = vm; if (m == null) return;
+            bool mac = cfg.Skin == 4;
+            float top = mac ? P.Y + 196 : 96, h = mac ? 38 : 34, x0 = P.X + 16, x1 = P.Right - 16;
+            using (var pen = new Pen(Mul(sep, cf))) g.DrawLine(pen, x0, top - 7, x1, top - 7);
+
+            var ar = new RectangleF(x0, top, h, h);
+            using (var path = gaming ? Gfx.Chamfer4(ar, 5) : Gfx.Round(ar, mac ? 7 : 3))
+            {
+                if (cfg.MediaArt && m.Art != null)
+                {
+                    g.SetClip(path, CombineMode.Intersect);
+                    using (var ia = new System.Drawing.Imaging.ImageAttributes())
+                    {
+                        ia.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix { Matrix33 = cf });
+                        g.DrawImage(m.Art, new[] { ar.Location, new PointF(ar.Right, ar.Top), new PointF(ar.Left, ar.Bottom) },
+                                    new RectangleF(0, 0, m.Art.Width, m.Art.Height), GraphicsUnit.Pixel, ia);
+                    }
+                    g.ResetClip();
+                }
+                else
+                {
+                    using (var b = new SolidBrush(Gfx.A(m.Brand, 0.22f * cf))) g.FillPath(b, path);
+                    NoteGlyph(g, ar.X + h / 2, ar.Y + h / 2, m.Brand, cf, h / 34f * 0.72f);
+                }
+                using (var pen = new Pen(Gfx.A(m.Brand, (gaming ? 0.8f : 0.35f) * cf), 1.2f)) g.DrawPath(pen, path);
+            }
+
+            float eqW = 18, tx = ar.Right + 10, tw = x1 - eqW - 8 - tx;
+            float w = Gfx.Measure(g, m.Title, ft);
+            g.SetClip(new RectangleF(tx, top - 3, tw, h / 2 + 5), CombineMode.Intersect);
+            using (var b = new SolidBrush(Mul(text, cf)))
+            {
+                if (w <= tw) Gfx.Text(g, m.Title, ft, b, tx, top - 1);
+                else
+                {
+                    float loop = w + 46, off = (Math.Max(0, (float)(time - mediaAt) - 1.2f) * 34) % loop;
+                    Gfx.Text(g, m.Title, ft, b, tx - off, top - 1);
+                    Gfx.Text(g, m.Title, ft, b, tx - off + loop, top - 1);
+                }
+            }
+            g.ResetClip();
+            string sub = (m.Artist.Length > 0 ? m.Artist + "  •  " : "") + m.Source + (m.Playing ? "" : "  •  Duraklatıldı");
+            TextIn(g, sub, fs, Mul(dim, cf), new RectangleF(tx, top + h / 2 + 1, tw, h / 2), Ell);
+
+            float ex = x1 - eqW + 2, eb = top + h / 2 + 7;
+            using (var b = new SolidBrush(Gfx.A(m.Brand, cf)))
+            {
+                if (m.Playing)
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float bh = 3 + 10 * Math.Abs((float)Math.Sin(time * (6 + i * 1.7) + i));
+                        g.FillRectangle(b, ex + i * 4.5f, eb - bh, 3, bh);
+                    }
+                else { g.FillRectangle(b, ex + 2, eb - 12, 3.5f, 12); g.FillRectangle(b, ex + 9, eb - 12, 3.5f, 12); }
             }
         }
 
@@ -467,7 +529,7 @@ namespace NovaHUD
                 using (var b = new LinearGradientBrush(P, Color.FromArgb((int)(170 * op), 92, 136, 186), Color.FromArgb((int)(205 * op), 22, 44, 78), 90f))
                     g.FillPath(b, path);
                 g.SetClip(path, CombineMode.Intersect);
-                var gl = new RectangleF(P.X, P.Y, P.Width, P.Height * 0.47f);
+                var gl = new RectangleF(P.X, P.Y, P.Width, Math.Min(P.Height * 0.47f, 34));
                 using (var b = new LinearGradientBrush(new RectangleF(gl.X, gl.Y - 1, gl.Width, gl.Height + 2), Color.FromArgb(95, 255, 255, 255), Color.FromArgb(22, 255, 255, 255), 90f))
                     g.FillRectangle(b, gl);
                 using (var b = new System.Drawing.Drawing2D.PathGradientBrush(new[] { new PointF(P.X + 40, P.Bottom + 20), new PointF(P.X + 40, P.Bottom - 40), new PointF(P.Right - 40, P.Bottom - 40), new PointF(P.Right - 40, P.Bottom + 20) }))
@@ -578,7 +640,7 @@ namespace NovaHUD
             if (cLevel >= 0)
             {
                 int n = cSegs > 0 ? cSegs : 16;
-                float w = 156, gap = 2.2f, sw = (w - gap * (n - 1)) / n, x0 = cx - w / 2, y = P.Bottom - 22, lit = cLevel * n;
+                float w = 156, gap = 2.2f, sw = (w - gap * (n - 1)) / n, x0 = cx - w / 2, y = P.Y + 170, lit = cLevel * n;
                 for (int i = 0; i < n; i++)
                 {
                     float f = Gfx.Clamp01(lit - i);

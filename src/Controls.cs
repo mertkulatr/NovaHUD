@@ -416,10 +416,11 @@ namespace NovaHUD
             timer.Start();
         }
 
-        public void VolumeStep(int dir) { mute = false; lvl = Math.Max(0, Math.Min(1, lvl + dir * cfg.Step / 100f * 3)); r.ShowVolume(lvl, mute); idle = 0; }
-        public void ToggleMute() { mute = !mute; r.ShowVolume(lvl, mute); idle = 0; }
+        public void VolumeStep(int dir) { mute = false; lvl = Math.Max(0, Math.Min(1, lvl + dir * cfg.Step / 100f * 3)); r.ShowVolume(lvl, mute, VolMedia()); idle = 0; }
+        public void ToggleMute() { mute = !mute; r.ShowVolume(lvl, mute, VolMedia()); idle = 0; }
         public void ToggleMic() { mic = !mic; r.ShowMic(mic); idle = 0; }
-        public void ShowMedia() { r.ShowMedia(CurrentMedia()); idle = 0; }
+        public void ShowMedia() { r.ShowVolume(lvl, mute, CurrentMedia()); idle = 0; }
+        MediaInfo VolMedia() { return cfg.MediaOn ? CurrentMedia() : null; }
         public void KbdStep() { kbd = (kbd + 1) % 4; r.ShowKbd(kbd, 3); idle = 0; }
         public void FanStep() { fan = AsusAcpi.NextPerf(fan); r.ShowFan(fan, "CPU 3400  •  GPU 3100 RPM"); idle = 0; }
 
@@ -451,10 +452,10 @@ namespace NovaHUD
             switch (mode)
             {
                 case 1: r.ShowMic(mic); break;
-                case 2: r.ShowMedia(CurrentMedia()); break;
+                case 2: r.ShowVolume(lvl, mute, CurrentMedia()); break;
                 case 3: r.ShowKbd(kbd, 3); break;
                 case 4: r.ShowFan(fan, "CPU 3400  •  GPU 3100 RPM"); break;
-                default: r.ShowVolume(lvl, mute); break;
+                default: r.ShowVolume(lvl, mute, VolMedia()); break;
             }
             idle = 0;
         }
@@ -482,7 +483,7 @@ namespace NovaHUD
             double now = sw.Elapsed.TotalSeconds;
             float dt = (float)Math.Min(0.05, now - lastT); lastT = now;
             float sc = LayeredWindow.Dpi * cfg.SizeFactor;
-            if (cfg.Skin == 4) sc = Math.Min(sc, (Height - C(24)) / 220f);
+            sc = Math.Min(sc, (Height - C(20)) / r.LogicalHeight);
             r.SetScale(sc);
             r.Update(dt);
             if (!r.Visible) { idle += dt; if (idle > 0.5) { Demo(); idle = 0; } }

@@ -18,7 +18,7 @@ namespace NovaHUD
 
         public readonly Settings Cfg;
         public Icon TrayIcon;
-        public event Action<int, int> Learned;
+        public event Action<int> Learned;
         public event Action<string> KeyLogged;
 
         readonly Osd osd;
@@ -30,7 +30,7 @@ namespace NovaHUD
         readonly Stopwatch sinceStart = Stopwatch.StartNew();
         SettingsForm settingsForm;
         System.Management.ManagementEventWatcher asusWatcher;
-        bool learning, micKeyHeld;
+        bool learning;
         int lastMic = -2, lastVolDir;
         double lastVolMs = -1000, lastAsusMicMs = -1000;
         DateTime lastAppCmd = DateTime.MinValue;
@@ -65,7 +65,7 @@ namespace NovaHUD
             if (quiet) return;
 
             Settings.MigrateAutoStart();
-            Media.TrackChanged += m => osd.BeginInvoke(new Action(() => { if (Cfg.MediaOn) osd.ShowMedia(m); }));
+            Media.TrackChanged += m => osd.BeginInvoke(new Action(() => { if (Cfg.MediaOn) PreviewVolume(); }));
             try { Media.Start(); } catch { Media.Supported = false; }
             StartHardware();
 
@@ -97,24 +97,61 @@ namespace NovaHUD
 
         // ---------- ASUS donanımı: klavye ışığı ve fan modu ----------
         public bool HasAsus { get { return AsusAcpi.Available && AsusAcpi.KbdLevel >= 0; } }
-        int lastKbd = -2, lastPerf = -2;
-        double lastKbdEvMs = -1000;
+        int lastKbd = -2, lastPerf = -2, regPerf = -2;
+        double lastKbdEvMs = -1000, kbdShownMs = -1000;
+        const string ThrottleKey = @"SOFTWARE\ASUS\Armoury Crate Service\ThrottlePlugin\ROG ATKStatus";
+
+        /// ASUS yazılımı (Armoury Crate / ASUS Optimization) tuşları kendisi işliyor mu?
+        static bool AsusSoftware
+        {
+            get
+            {
+                try { return Process.GetProcessesByName("AsusOptimization").Length > 0 || Process.GetProcessesByName("ArmouryCrate.Service").Length > 0; }
+                catch { return false; }
+            }
+        }
+
+        /// Armoury Crate'in seçili modu (prizdeyken / pilde ayrı tutulur); yoksa -1
+        static int ReadRegPerf()
+        {
+            try
+            {
+                using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(ThrottleKey))
+                {
+                    if (k == null) return -1;
+                    bool ac = SystemInformation.PowerStatus.PowerLineStatus != PowerLineStatus.Offline;
+                    object v = k.GetValue(ac ? "ThrottleModeOnAC" : "ThrottleModeOnDC");
+                    return v is int ? (int)v : -1;
+                }
+            }
+            catch { return -1; }
+        }
+
+        /// Geçerli fan modu: Armoury Crate kaydı değiştiyse onu, yoksa en son bizim ayarladığımızı döndürür
+        public int FanMode()
+        {
+            int r = ReadRegPerf();
+            if (r >= 0 && r != regPerf) { regPerf = r; lastPerf = r; }
+            if (lastPerf < 0) lastPerf = r >= 0 ? r : AsusAcpi.FanBalanced;
+            return lastPerf;
+        }
 
         void StartHardware()
         {
             if (!AsusAcpi.Available) { Log("ASUS ACPI arayüzü yok: klavye ışığı / fan özellikleri kapalı"); return; }
             lastKbd = AsusAcpi.KbdLevel;
-            lastPerf = AsusAcpi.Perf;
-            Log("ASUS ACPI: klavye ışığı=" + lastKbd + " fan modu=" + lastPerf + " RGB=" + AsusAcpi.RgbSupported);
+            regPerf = ReadRegPerf();
+            lastPerf = regPerf >= 0 ? regPerf : AsusAcpi.FanBalanced;
+            Log("ASUS: klavye ışığı=" + lastKbd + " fan modu (Armoury)=" + regPerf + " RGB=" + AsusAcpi.RgbSupported + " ASUS yazılımı=" + AsusSoftware);
             if (Cfg.KbdApplyOnStart && AsusAcpi.RgbSupported) AsusAcpi.SetRgb(Cfg.KbdColor, Cfg.KbdMode, Cfg.KbdSpeed);
             hwPoll.Tick += delegate
             {
+                double now = sinceStart.Elapsed.TotalMilliseconds;
                 int k = AsusAcpi.KbdLevel;
-                if (k >= 0 && lastKbd >= 0 && k != lastKbd && Cfg.KbdOsd) osd.ShowKbd(k, 3);
+                if (k >= 0 && lastKbd >= 0 && k != lastKbd && Cfg.KbdOsd && now - kbdShownMs > 600) osd.ShowKbd(k, 3);
                 if (k >= 0) lastKbd = k;
-                int p = AsusAcpi.Perf;
-                if (p >= 0 && lastPerf >= 0 && p != lastPerf && Cfg.FanOsd) osd.ShowFan(p, FanText());
-                if (p >= 0) lastPerf = p;
+                int before = lastPerf, p = FanMode();
+                if (p != before && before >= 0 && Cfg.FanOsd) osd.ShowFan(p, FanText());
             };
             hwPoll.Start();
         }
@@ -127,55 +164,68 @@ namespace NovaHUD
             return "CPU " + c + "  •  GPU " + g + " RPM";
         }
 
-        /// Klavye ışığı tuşu (ASUS olayı 0xC4 / 0xC5): ASUS yazılımı değiştirmezse biz değiştiririz
+        /// Klavye ışığı tuşu (ASUS olayı 0xC4 / 0xC5). ASUS yazılımı çalışıyorsa seviyeyi o değiştirir,
+        /// biz yalnızca gösteririz (aksi hâlde her basış iki kez sayılırdı).
         void KbdKey(int dir)
         {
             double now = sinceStart.Elapsed.TotalMilliseconds;
             if (now - lastKbdEvMs < 120) return;
             lastKbdEvMs = now;
-            int before = AsusAcpi.KbdLevel;
-            if (before < 0) return;
-            var t = new System.Windows.Forms.Timer { Interval = 250 };
+            int before = lastKbd;
+            bool soft = AsusSoftware;
+            var t = new System.Windows.Forms.Timer { Interval = 260 };
             t.Tick += delegate
             {
                 t.Stop(); t.Dispose();
                 int cur = AsusAcpi.KbdLevel;
-                if (cur == before)
+                if (cur < 0) return;
+                if (!soft && cur == before)
                 {
                     cur = Math.Max(0, Math.Min(3, before + dir));
                     if (cur != before) AsusAcpi.SetKbdLevel(cur);
                 }
                 lastKbd = cur;
+                kbdShownMs = sinceStart.Elapsed.TotalMilliseconds;
                 if (Cfg.KbdOsd) osd.ShowKbd(cur, 3);
             };
             t.Start();
         }
 
-        /// Fn+F5 (ASUS olayı 0xAE): ASUS yazılımı modu değiştirmezse biz döndürürüz
+        /// Fn+F5 (ASUS olayı 0xAE). Armoury Crate modu kendisi değiştirir; biz kaydından okuyup gösteririz.
+        /// Armoury Crate yoksa modu biz döndürürüz.
         void FanKey()
         {
-            int before = AsusAcpi.Perf;
-            if (before < 0) return;
-            var t = new System.Windows.Forms.Timer { Interval = 450 };
+            bool armoury = ReadRegPerf() >= 0 && AsusSoftware;
+            var t = new System.Windows.Forms.Timer { Interval = 700 };
             t.Tick += delegate
             {
                 t.Stop(); t.Dispose();
-                int cur = AsusAcpi.Perf;
-                if (cur == before) { cur = AsusAcpi.NextPerf(before); AsusAcpi.SetPerf(cur); }
-                lastPerf = cur;
+                int cur;
+                if (armoury) cur = FanMode();
+                else { cur = AsusAcpi.NextPerf(lastPerf < 0 ? AsusAcpi.FanBalanced : lastPerf); AsusAcpi.SetPerf(cur, Cfg.FanAlt); lastPerf = cur; }
+                Log("Fan modu: " + cur + " (" + AsusAcpi.PerfName(cur) + "), Armoury kaydı AC/DC = " + RegRaw());
                 if (Cfg.FanOsd) osd.ShowFan(cur, FanText());
             };
             t.Start();
         }
 
-        public void SetKbdLevel(int lvl) { if (AsusAcpi.SetKbdLevel(lvl)) { lastKbd = lvl; if (Cfg.KbdOsd) osd.ShowKbd(lvl, 3); } }
-        public void SetPerf(int mode) { if (AsusAcpi.SetPerf(mode)) { lastPerf = mode; if (Cfg.FanOsd) osd.ShowFan(mode, FanText()); } }
-        public void PreviewMedia() { var m = Media.Current; if (m != null) osd.ShowMedia(m); }
+        static string RegRaw()
+        {
+            try
+            {
+                using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(ThrottleKey))
+                    return k == null ? "yok" : k.GetValue("ThrottleModeOnAC") + "/" + k.GetValue("ThrottleModeOnDC");
+            }
+            catch { return "?"; }
+        }
+
+        public void SetKbdLevel(int lvl) { if (AsusAcpi.SetKbdLevel(lvl)) { lastKbd = lvl; kbdShownMs = sinceStart.Elapsed.TotalMilliseconds; if (Cfg.KbdOsd) osd.ShowKbd(lvl, 3); } }
+        public void SetPerf(int mode) { Log("Fan modu ayarlanıyor: " + AsusAcpi.PerfName(mode)); if (AsusAcpi.SetPerf(mode, Cfg.FanAlt)) { lastPerf = mode; if (Cfg.FanOsd) osd.ShowFan(mode, FanText()); } }
+        public void PreviewMedia() { PreviewVolume(); }
         public void PreviewKbd() { int k = AsusAcpi.KbdLevel; if (k >= 0) osd.ShowKbd(k, 3); }
-        public void PreviewFan() { int p = AsusAcpi.Perf; if (p >= 0) osd.ShowFan(p, FanText()); }
+        public void PreviewFan() { if (HasAsus) osd.ShowFan(FanMode(), FanText()); }
         public int CurrentPerf { get { return lastPerf; } }
         public int CurrentKbd { get { return lastKbd; } }
-
         void OnSettingsChanged()
         {
             UI.A = Cfg.UiA; UI.B = Cfg.UiB;
@@ -280,14 +330,18 @@ namespace NovaHUD
                 if (learning && down && !IsModifier(vk))
                 {
                     learning = false;
-                    if (vk == 0x1B) { osd.BeginInvoke(new Action(() => { if (Learned != null) Learned(Cfg.MicVk, Cfg.MicMods); })); return new IntPtr(1); }
+                    int target = learnTarget;
+                    if (vk == 0x1B) { osd.BeginInvoke(new Action(() => { if (Learned != null) Learned(target); })); return new IntPtr(1); }
                     int mods = CurrentMods();
                     osd.BeginInvoke(new Action(() =>
                     {
-                        Cfg.MicVk = vk; Cfg.MicMods = mods; Cfg.Save();
-                        if (Learned != null) Learned(vk, mods);
+                        // aynı tuş başka bir eyleme atanmışsa oradan kaldır
+                        for (int i = 0; i < Cfg.BindVk.Length; i++)
+                            if (i != target && Cfg.BindVk[i] == vk && Cfg.BindMods[i] == mods) Cfg.BindVk[i] = 0;
+                        Cfg.BindVk[target] = vk; Cfg.BindMods[target] = mods; Cfg.Save();
+                        if (Learned != null) Learned(target);
                     }));
-                    micKeyHeld = true;
+                    heldBound.Add(vk);   // bu tuşun bırakılmasını da yut
                     return new IntPtr(1);
                 }
 
@@ -296,8 +350,11 @@ namespace NovaHUD
                     if (down)
                     {
                         int dir = vk == VK_VOLUME_UP ? 1 : (vk == VK_VOLUME_DOWN ? -1 : 0);
-                        osd.BeginInvoke(new Action(() => VolumeKey(dir)));
+                        bool repeat = volHeld.Contains(vk);
+                        volHeld.Add(vk);
+                        osd.BeginInvoke(new Action(() => VolumeKey(dir, repeat)));
                     }
+                    else if (up) volHeld.Remove(vk);
                     return new IntPtr(1);   // Windows'un kendi göstergesini engelle
                 }
 
@@ -305,18 +362,49 @@ namespace NovaHUD
                 if (down && vk >= 0xB0 && vk <= 0xB3 && Cfg.MediaOn && Cfg.MediaKeys)
                     osd.BeginInvoke(new Action(MediaKey));
 
-                if (Cfg.MicVk != 0 && vk == Cfg.MicVk)
+                // Atanmış tuşlar: 0 mikrofon, 1 oynat/duraklat, 2 sonraki, 3 önceki
+                if (up && heldBound.Remove(vk)) return new IntPtr(1);
+                if (down)
                 {
-                    if (down && CurrentMods() == Cfg.MicMods)
+                    int mods = -1;
+                    for (int i = 0; i < Cfg.BindVk.Length; i++)
                     {
-                        if (!micKeyHeld) osd.BeginInvoke(new Action(ToggleMic));
-                        micKeyHeld = true;
+                        if (Cfg.BindVk[i] == 0 || Cfg.BindVk[i] != vk) continue;
+                        if (mods < 0) mods = CurrentMods();
+                        if (mods != Cfg.BindMods[i]) continue;
+                        bool repeat = !heldBound.Add(vk);
+                        if (!repeat)
+                        {
+                            int act = i;
+                            osd.BeginInvoke(new Action(() => RunBinding(act)));
+                        }
                         return new IntPtr(1);
                     }
-                    if (up && micKeyHeld) { micKeyHeld = false; return new IntPtr(1); }
                 }
             }
             return Native.CallNextHookEx(hook, nCode, wParam, lParam);
+        }
+
+        readonly System.Collections.Generic.HashSet<int> volHeld = new System.Collections.Generic.HashSet<int>();
+        readonly System.Collections.Generic.HashSet<int> heldBound = new System.Collections.Generic.HashSet<int>();
+        int learnTarget;
+
+        void RunBinding(int act)
+        {
+            switch (act)
+            {
+                case 0: ToggleMic(); break;
+                case 1: SendMediaKey(0xB3); break;
+                case 2: SendMediaKey(0xB0); break;
+                case 3: SendMediaKey(0xB1); break;
+            }
+        }
+
+        /// Sistem medya tuşu gönderir (0xB3 oynat/duraklat, 0xB0 sonraki, 0xB1 önceki)
+        static void SendMediaKey(byte vk)
+        {
+            Native.keybd_event(vk, 0, 1, UIntPtr.Zero);       // KEYEVENTF_EXTENDEDKEY
+            Native.keybd_event(vk, 0, 1 | 2, UIntPtr.Zero);   // + KEYUP
         }
 
         void MediaKey()
@@ -337,7 +425,11 @@ namespace NovaHUD
         }
 
         // ---------- Eylemler ----------
-        void VolumeKey(int dir)
+        MediaInfo CurrentMedia { get { return Cfg.MediaOn && Media != null ? Media.Current : null; } }
+
+        int tapDir; double tapMs = -10000; float tapLevel; bool tapMute;
+
+        void VolumeKey(int dir, bool repeat)
         {
             float lvl; bool mute;
             if (!Audio.GetSpeaker(out lvl, out mute)) return;
@@ -349,8 +441,24 @@ namespace NovaHUD
             else
             {
                 double nowMs = sinceStart.Elapsed.TotalMilliseconds;
-                if (dir == lastVolDir && nowMs - lastVolMs < 25) return;
+                if (dir == lastVolDir && nowMs - lastVolMs < 25) return;   // sürücüden çift gelen tuş
                 lastVolDir = dir; lastVolMs = nowMs;
+
+                // çift basma: ses ↑ sonraki parça, ses ↓ önceki parça (ilk basıştaki ses değişimi geri alınır)
+                if (Cfg.DoubleTap && !repeat)
+                {
+                    if (dir == tapDir && nowMs - tapMs < Cfg.TapMs)
+                    {
+                        tapMs = -10000;
+                        Audio.SetSpeaker(tapLevel, tapMute ? (bool?)true : null);
+                        SendMediaKey(dir > 0 ? (byte)0xB0 : (byte)0xB1);
+                        Log("Çift basma: " + (dir > 0 ? "sonraki parça" : "önceki parça"));
+                        osd.ShowVolume(tapLevel, tapMute, CurrentMedia);
+                        return;
+                    }
+                    tapDir = dir; tapMs = nowMs; tapLevel = lvl; tapMute = mute;
+                }
+                else if (repeat) tapMs = -10000;
 
                 int cur = (int)Math.Round(lvl * 100);
                 int np = Math.Max(0, Math.Min(100, cur + dir * Cfg.Step));
@@ -360,7 +468,7 @@ namespace NovaHUD
                 Audio.SetSpeaker(nl, newMute);
                 lvl = nl;
             }
-            osd.ShowVolume(lvl, mute);
+            osd.ShowVolume(lvl, mute, CurrentMedia);
         }
 
         public void ToggleMic()
@@ -377,7 +485,7 @@ namespace NovaHUD
         public void PreviewVolume()
         {
             float lvl; bool mute;
-            if (Audio.GetSpeaker(out lvl, out mute)) osd.ShowVolume(lvl, mute);
+            if (Audio.GetSpeaker(out lvl, out mute)) osd.ShowVolume(lvl, mute, CurrentMedia);
         }
 
         public void PreviewMic()
@@ -386,7 +494,8 @@ namespace NovaHUD
             if (m >= 0) osd.ShowMic(m == 1);
         }
 
-        public void StartLearning() { learning = true; }
+        /// target: 0 mikrofon, 1 oynat/duraklat, 2 sonraki, 3 önceki
+        public void StartLearning(int target) { learnTarget = target; learning = true; }
         public void CancelLearning() { learning = false; }
 
         public void OpenSettings()

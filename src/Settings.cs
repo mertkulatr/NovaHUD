@@ -57,7 +57,11 @@ namespace NovaHUD
         public const string AppName = "NovaHUD";
 
         // Tuşlar
-        public int MicVk, MicMods, Step = 2;
+        /// Atanabilir tuşlar: 0 mikrofon, 1 oynat/duraklat, 2 sonraki, 3 önceki
+        public int[] BindVk = new int[4], BindMods = new int[4];
+        public int Step = 2;
+        public bool DoubleTap = true;   // ses tuşuna çift basınca parça değiştir
+        public int TapMs = 320;
         public bool AppCommand = true, AsusWmi = true;
         // Görünüm
         public int Skin;                // 0 Gaming, 1 Ofis, 2 Windows XP, 3 Windows 7, 4 macOS
@@ -82,6 +86,7 @@ namespace NovaHUD
         public int KbdMode, KbdSpeed = 1; // mod: 0 sabit, 1 nefes, 2 renk döngüsü; hız: 0 yavaş, 1 normal, 2 hızlı
         // Fan
         public bool FanOsd = true, FanRpm = true;
+        public bool FanAlt = true;      // alternatif ACPI mod numaraları (1 sessiz, 2 turbo)
         // Genel
         public int Position;            // 0 alt orta, 1 üst orta, 2 sağ üst, 3 sol üst
         public int Size = 1;            // 0 küçük, 1 normal, 2 büyük
@@ -150,8 +155,16 @@ namespace NovaHUD
                     bool on = n != 0;
                     switch (k)
                     {
-                        case "MicVk": s.MicVk = n; break;
-                        case "MicMods": s.MicMods = n; break;
+                        case "MicVk": s.BindVk[0] = n; break;
+                        case "PlayVk": s.BindVk[1] = n; break;
+                        case "NextVk": s.BindVk[2] = n; break;
+                        case "PrevVk": s.BindVk[3] = n; break;
+                        case "PlayMods": s.BindMods[1] = n; break;
+                        case "NextMods": s.BindMods[2] = n; break;
+                        case "PrevMods": s.BindMods[3] = n; break;
+                        case "DoubleTap": s.DoubleTap = on; break;
+                        case "TapMs": s.TapMs = Clamp(n, 150, 700); break;
+                        case "MicMods": s.BindMods[0] = n; break;
                         case "Step": s.Step = Clamp(n, 1, 10); break;
                         case "AppCommand": s.AppCommand = on; break;
                         case "AsusWmi": s.AsusWmi = on; break;
@@ -180,6 +193,7 @@ namespace NovaHUD
                         case "KbdMode": s.KbdMode = Clamp(n, 0, 2); break;
                         case "KbdSpeed": s.KbdSpeed = Clamp(n, 0, 2); break;
                         case "FanOsd": s.FanOsd = on; break;
+                        case "FanAlt": s.FanAlt = on; break;
                         case "FanRpm": s.FanRpm = on; break;
                         case "Position": s.Position = Clamp(n, 0, 3); break;
                         case "Size": s.Size = Clamp(n, 0, 2); break;
@@ -200,7 +214,9 @@ namespace NovaHUD
             {
                 Directory.CreateDirectory(Dir);
                 File.WriteAllLines(FilePath, new[] {
-                    "MicVk=" + MicVk, "MicMods=" + MicMods, "Step=" + Step,
+                    "MicVk=" + BindVk[0], "MicMods=" + BindMods[0], "PlayVk=" + BindVk[1], "PlayMods=" + BindMods[1],
+                    "NextVk=" + BindVk[2], "NextMods=" + BindMods[2], "PrevVk=" + BindVk[3], "PrevMods=" + BindMods[3],
+                    "Step=" + Step, "DoubleTap=" + B(DoubleTap), "TapMs=" + TapMs,
                     "AppCommand=" + B(AppCommand), "AsusWmi=" + B(AsusWmi),
                     "Skin=" + Skin, "Theme=" + Theme, "CustomA=" + Hex(CustomA), "CustomB=" + Hex(CustomB),
                     "Shape=" + Shape, "Glow=" + B(Glow), "Scanlines=" + B(Scanlines),
@@ -210,7 +226,7 @@ namespace NovaHUD
                     "MicBadge=" + B(MicBadge), "BadgeCorner=" + BadgeCorner,
                     "MediaOn=" + B(MediaOn), "MediaArt=" + B(MediaArt), "MediaKeys=" + B(MediaKeys),
                     "KbdOsd=" + B(KbdOsd), "KbdApplyOnStart=" + B(KbdApplyOnStart), "KbdColor=" + Hex(KbdColor),
-                    "KbdMode=" + KbdMode, "KbdSpeed=" + KbdSpeed, "FanOsd=" + B(FanOsd), "FanRpm=" + B(FanRpm),
+                    "KbdMode=" + KbdMode, "KbdSpeed=" + KbdSpeed, "FanOsd=" + B(FanOsd), "FanRpm=" + B(FanRpm), "FanAlt=" + B(FanAlt),
                     "Position=" + Position, "Size=" + Size, "Entry=" + Entry, "Duration=" + Duration });
             }
             catch { }

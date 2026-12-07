@@ -136,7 +136,7 @@ namespace NovaHUD
         readonly List<NavButton> nav = new List<NavButton>();
         readonly List<Panel> pages = new List<Panel>();
         readonly List<Control> rowButtons = new List<Control>();
-        readonly InfoBox keyBox;
+        readonly InfoBox[] keyBoxes = new InfoBox[4];
         readonly ListBox log;
         readonly List<Action> syncs = new List<Action>();
         readonly Timer live = new Timer { Interval = 1000 };
@@ -212,7 +212,6 @@ namespace NovaHUD
             BuildMedia(pages[3]);
             BuildKbd(pages[4]);
             BuildFan(pages[5]);
-            keyBox = new InfoBox { Font = UI.F(10.5f, true) };
             log = new ListBox();
             BuildKeys(pages[6]);
             BuildGeneral(pages[7]);
@@ -255,11 +254,11 @@ namespace NovaHUD
                 case PKbd: AddBtn("", "IŞIK SEVİYESİ", ref x, 170, delegate { preview.KbdStep(); }); break;
                 case PFan: AddBtn("", "FAN MODU", ref x, 150, delegate { preview.FanStep(); }); break;
                 default:
-                    AddBtn("", "SES", ref x, 88, delegate { preview.VolumeStep(1); });
-                    AddBtn("", "MİKROFON", ref x, 124, delegate { preview.ToggleMic(); });
-                    AddBtn("", "MEDYA", ref x, 100, delegate { preview.ShowMedia(); });
-                    AddBtn("", "KLAVYE", ref x, 104, delegate { preview.KbdStep(); });
-                    AddBtn("", "FAN", ref x, 80, delegate { preview.FanStep(); });
+                    AddBtn("", "SES", ref x, 80, delegate { preview.VolumeStep(1); });
+                    AddBtn("", "MİKROFON", ref x, 120, delegate { preview.ToggleMic(); });
+                    AddBtn("", "MEDYA", ref x, 96, delegate { preview.ShowMedia(); });
+                    AddBtn("", "KLAVYE", ref x, 100, delegate { preview.KbdStep(); });
+                    AddBtn("", "FAN", ref x, 76, delegate { preview.FanStep(); });
                     break;
             }
         }
@@ -297,15 +296,14 @@ namespace NovaHUD
             if (nowPlaying != null) { nowPlaying.Info = app.Media.Current; nowPlaying.Invalidate(); }
             if (fanStatus != null && app.HasAsus)
             {
-                int p = AsusAcpi.Perf;
+                int p = app.FanMode();
                 string t = app.FanText();
                 fanStatus.Text = "Mod: " + AsusAcpi.PerfName(p) + (t != null ? "     •     " + t : "");
                 fanStatus.Invalidate();
-                if (fanChips != null) fanChips.SetSilently(p == 2 ? 0 : p == 1 ? 2 : p == 0 ? 1 : -1);
+                if (fanChips != null) fanChips.SetSilently(p == AsusAcpi.FanSilent ? 0 : p == AsusAcpi.FanBalanced ? 1 : p == AsusAcpi.FanTurbo ? 2 : -1);
                 if (kbdChips != null) kbdChips.SetSilently(AsusAcpi.KbdLevel);
             }
         }
-
         // ---------- yardımcılar ----------
         static SectionLabel Sec(Panel p, string text, int x, int y, int w)
         {
@@ -411,19 +409,22 @@ namespace NovaHUD
         void BuildMedia(Panel p)
         {
             Sec(p, "ŞU AN ÇALAN", 0, 0, 300);
-            nowPlaying = new NowPlaying { Font = UI.F(9.5f, false), Bounds = new Rectangle(0, 26, CW, 64) };
+            nowPlaying = new NowPlaying { Font = UI.F(9.5f, false), Bounds = new Rectangle(0, 26, CW, 60) };
             if (!app.Media.Supported) nowPlaying.Empty = "Bu Windows sürümünde medya bilgisi alınamıyor (Windows 10 1809 veya üstü gerekir)";
             p.Controls.Add(nowPlaying);
-            Sec(p, "GÖSTERGE", 0, 108, 300);
-            Toggle(p, new Rectangle(0, 134, 520, 30), "Şarkı ya da video değişince göster", cfg.MediaOn, v => cfg.MediaOn = v, 2);
-            Toggle(p, new Rectangle(0, 168, 520, 30), "Kapak görselini göster", cfg.MediaArt, v => cfg.MediaArt = v, 2);
-            Toggle(p, new Rectangle(0, 202, 620, 30), "Medya tuşlarına basınca göster (oynat / duraklat, sonraki, önceki)", cfg.MediaKeys, v => cfg.MediaKeys = v, 2);
-            Sec(p, "DESTEKLENEN UYGULAMALAR", 0, 250, 300);
-            Hint(p, "YouTube, YouTube Music, Spotify, Twitch, Kick, Netflix, Prime Video, Disney+, SoundCloud, Deezer, Apple Music, " +
-                    "BluTV, Exxen, puhutv, VLC, Medya Oynatıcı ve Windows'a medya bilgisi gönderen diğer uygulamalar. " +
-                    "Tarayıcıdaki platform adı, o sekmenin pencere başlığından tanınır; tanınamazsa tarayıcının adı gösterilir.", 0, 276, CW, 70);
-        }
 
+            Sec(p, "SES GÖSTERGESİNDE", 0, 100, 300);
+            Toggle(p, new Rectangle(0, 126, CW, 30), "Çalan medyayı ses göstergesinin altında göster (şarkı / video değişince de açılır)", cfg.MediaOn, v => cfg.MediaOn = v, 2);
+            Toggle(p, new Rectangle(0, 160, 420, 30), "Kapak görselini göster", cfg.MediaArt, v => cfg.MediaArt = v, 2);
+            Toggle(p, new Rectangle(0, 194, CW, 30), "Medya tuşlarına basınca göster (oynat / duraklat, sonraki, önceki)", cfg.MediaKeys, v => cfg.MediaKeys = v, 2);
+
+            Sec(p, "SES TUŞLARINA ÇİFT BASMA", 0, 240, 400);
+            Toggle(p, new Rectangle(0, 266, CW, 30), "Ses açma tuşuna çift bas: sonraki parça  •  Ses kısma tuşuna çift bas: önceki parça", cfg.DoubleTap, v => cfg.DoubleTap = v, 0);
+            Hint(p, "Çift basma süresi", 0, 312, 150, 22);
+            Slider(p, new Rectangle(150, 304, 400, 34), 150, 700, cfg.TapMs, v => v + " ms", v => cfg.TapMs = v, 0);
+            Hint(p, "Medya için başka tuşlar da atayabilirsiniz: Ayarlar → Tuşlar. Desteklenenler: YouTube, Spotify, Twitch, Kick, Netflix, Disney+, SoundCloud, " +
+                    "BluTV, Exxen, VLC ve Windows'a medya bilgisi gönderen diğer uygulamalar.", 0, 350, CW, 50);
+        }
         void BuildKbd(Panel p)
         {
             bool asus = app.HasAsus, rgb = asus && AsusAcpi.RgbSupported;
@@ -477,35 +478,48 @@ namespace NovaHUD
             Toggle(p, new Rectangle(0, 116, 460, 30), "Göstergede fan hızlarını (RPM) göster", cfg.FanRpm, v => cfg.FanRpm = v, 4);
             Sec(p, "FAN MODU", 0, 164, 300);
             fanChips = new GChips("Sessiz", "Dengeli", "Turbo") { Font = UI.F(10f, true), Bounds = new Rectangle(0, 190, CW, 42), Enabled = asus };
-            fanChips.SelectedChanged += delegate { app.SetPerf(fanChips.Selected == 0 ? 2 : fanChips.Selected == 2 ? 1 : 0); };
+            fanChips.SelectedChanged += delegate { app.SetPerf(fanChips.Selected == 0 ? AsusAcpi.FanSilent : fanChips.Selected == 2 ? AsusAcpi.FanTurbo : AsusAcpi.FanBalanced); };
             p.Controls.Add(fanChips);
+            Toggle(p, new Rectangle(0, 246, CW, 30), "Alternatif mod numaraları (Sessiz ve Turbo yer değiştiriyorsa bunu değiştirin)", cfg.FanAlt, v => cfg.FanAlt = v, 4);
             Hint(p, "Modu Fn + F5 ile ya da buradan değiştirebilirsiniz. Turbo modu daha yüksek performans ve fan sesi demektir. " +
-                    "Armoury Crate açıksa mod onun ayarlarına göre de değişebilir; gösterge her iki durumda da çıkar.", 0, 248, CW, 60);
+                    "Armoury Crate açıksa Fn + F5 ile seçilen mod onun kaydından okunur.", 0, 290, CW, 60);
         }
+
+        static readonly string[] BindNames = { "Mikrofon aç / kapat", "Oynat / duraklat", "Sonraki parça", "Önceki parça" };
+        static readonly string[] BindGlyphs = { "", "", "", "" };
 
         void BuildKeys(Panel p)
         {
-            Sec(p, "MİKROFON TUŞU", 0, 0, 300);
-            keyBox.Bounds = new Rectangle(0, 26, 440, 38);
-            p.Controls.Add(keyBox);
-            RefreshKey();
-            var learn = new GButton { Primary = true, Text = "Tuşu öğren", Font = UI.F(9.5f, true), Bounds = new Rectangle(452, 26, 120, 38) };
-            learn.Click += delegate { app.StartLearning(); keyBox.Text = "Şimdi mikrofon tuşuna basın…   (Esc = iptal)"; keyBox.Active = true; keyBox.Invalidate(); };
-            var clear = new GButton { Text = "Temizle", Font = UI.F(9.5f, true), Bounds = new Rectangle(582, 26, 114, 38) };
-            clear.Click += delegate { cfg.MicVk = 0; cfg.MicMods = 0; cfg.Notify(); RefreshKey(); };
-            p.Controls.Add(learn); p.Controls.Add(clear);
+            Sec(p, "TUŞ ATAMALARI", 0, 0, 300);
+            for (int i = 0; i < 4; i++)
+            {
+                int idx = i, y = 26 + i * 46;
+                var box = new InfoBox { Glyph = BindGlyphs[i], Font = UI.F(10f, true), Bounds = new Rectangle(0, y, 456, 38) };
+                keyBoxes[i] = box;
+                p.Controls.Add(box);
+                var learn = new GButton { Primary = true, Text = "Öğren", Font = UI.F(9.5f, true), Bounds = new Rectangle(466, y, 110, 38) };
+                learn.Click += delegate
+                {
+                    RefreshKeys();
+                    app.StartLearning(idx);
+                    box.Text = BindNames[idx] + ":   şimdi tuşa basın…   (Esc = iptal)"; box.Active = true; box.Invalidate();
+                };
+                var clear = new GButton { Text = "Temizle", Font = UI.F(9.5f, true), Bounds = new Rectangle(586, y, 110, 38) };
+                clear.Click += delegate { cfg.BindVk[idx] = 0; cfg.BindMods[idx] = 0; cfg.Notify(); RefreshKeys(); };
+                p.Controls.Add(learn); p.Controls.Add(clear);
+            }
+            RefreshKeys();
 
-            Toggle(p, new Rectangle(0, 80, 420, 30), "ASUS mikrofon sinyalini dinle (0x7C)", cfg.AsusWmi, v => cfg.AsusWmi = v, 1);
-            Toggle(p, new Rectangle(0, 114, 420, 30), "Windows mikrofon komutunu dinle (APPCOMMAND)", cfg.AppCommand, v => cfg.AppCommand = v, 1);
+            Toggle(p, new Rectangle(0, 214, 340, 30), "ASUS mikrofon sinyalini dinle (0x7C)", cfg.AsusWmi, v => cfg.AsusWmi = v, 1);
+            Toggle(p, new Rectangle(350, 214, 346, 30), "Windows mikrofon komutunu dinle", cfg.AppCommand, v => cfg.AppCommand = v, 1);
 
-            Sec(p, "TUŞ TESTİ — SON BASILAN TUŞLAR", 0, 160, 400);
-            log.Bounds = new Rectangle(0, 186, CW, 170);
+            Sec(p, "TUŞ TESTİ — SON BASILAN TUŞLAR", 0, 256, 400);
+            log.Bounds = new Rectangle(0, 282, CW, 110);
             log.BackColor = UI.Card; log.ForeColor = UI.Dim; log.BorderStyle = BorderStyle.None;
             log.Font = new Font(Gfx.Mono, 9f); log.IntegralHeight = false;
             p.Controls.Add(log);
-            Hint(p, "Mikrofon tuşu kendiliğinden çalışıyorsa atama gerekmez. Tuşa basınca bu listede hiçbir şey görünmüyorsa tuş Windows'a ulaşmıyor demektir.", 0, 364, CW, 40);
+            Hint(p, "Ctrl / Alt / Shift / Win ile kombinasyon da atanabilir. Atanan tuş başka programlara gitmez. Mikrofon tuşu kendiliğinden çalışıyorsa atama gerekmez.", 0, 398, CW, 40);
         }
-
         void BuildGeneral(Panel p)
         {
             Sec(p, "GÖSTERGE KONUMU", 0, 0, 300);
@@ -537,21 +551,24 @@ namespace NovaHUD
         }
 
         // ---------- Tuş öğrenme / test ----------
-        void RefreshKey()
+        void RefreshKeys()
         {
-            keyBox.Active = false;
-            keyBox.Text = Settings.KeyName(cfg.MicVk, cfg.MicMods);
-            keyBox.Invalidate();
+            for (int i = 0; i < keyBoxes.Length; i++)
+            {
+                if (keyBoxes[i] == null) continue;
+                keyBoxes[i].Active = false;
+                keyBoxes[i].Text = BindNames[i] + ":   " + Settings.KeyName(cfg.BindVk[i], cfg.BindMods[i]);
+                keyBoxes[i].Invalidate();
+            }
         }
 
-        void OnLearned(int vk, int mods) { RefreshKey(); }
+        void OnLearned(int target) { RefreshKeys(); }
 
         void OnKey(string s)
         {
             log.Items.Insert(0, s);
             while (log.Items.Count > 40) log.Items.RemoveAt(log.Items.Count - 1);
         }
-
         // ---------- Pencere ----------
         protected override CreateParams CreateParams
         {

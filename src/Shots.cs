@@ -13,7 +13,7 @@ namespace NovaHUD
     static class Shots
     {
         static readonly string[] SkinNames = { "gaming", "ofis", "xp", "win7", "macos" };
-        static readonly string[] ModeNames = { "ses", "mikrofon", "medya", "klavye", "fan" };
+        static readonly string[] ModeNames = { "ses", "mikrofon", "ses-medya", "klavye", "fan" };
 
         public static void Run(string dir)
         {
@@ -47,26 +47,26 @@ namespace NovaHUD
             // Gaming stilleri
             string[] vol = { "cubuk", "led", "dairesel", "ekolayzer" };
             for (int i = 0; i < 4; i++)
-                Save(new Settings { VolStyle = i }, sc, dir, "ses-" + vol[i], r => r.ShowVolume(0.64f, false), 0.9f);
+                Save(new Settings { VolStyle = i }, sc, dir, "ses-" + vol[i], r => r.ShowVolume(0.64f, false, null), 0.9f);
             string[] mic = { "nabiz", "glitch", "radar", "dalga" };
             for (int i = 0; i < 4; i++)
             {
                 Save(new Settings { MicStyle = i }, sc, dir, "mik-" + mic[i] + "-acik", r => r.ShowMic(false), 0.35f);
                 Save(new Settings { MicStyle = i }, sc, dir, "mik-" + mic[i] + "-kapali", r => r.ShowMic(true), 0.9f);
             }
-            Save(new Settings { Theme = "neon", Shape = 1, VolStyle = 1 }, sc, dir, "tema-neon", r => r.ShowVolume(0.8f, false), 0.9f);
-            Save(new Settings { Theme = "plasma", Shape = 2, VolStyle = 2 }, sc, dir, "tema-plasma", r => r.ShowVolume(0.8f, false), 0.9f);
+            Save(new Settings { Theme = "neon", Shape = 1, VolStyle = 1 }, sc, dir, "tema-neon", r => r.ShowVolume(0.8f, false, null), 0.9f);
+            Save(new Settings { Theme = "plasma", Shape = 2, VolStyle = 2 }, sc, dir, "tema-plasma", r => r.ShowVolume(0.8f, false, null), 0.9f);
         }
 
         static void Trigger(OsdRenderer r, int m, MediaInfo media)
         {
             switch (m)
             {
-                case 0: r.ShowVolume(0.64f, false); break;
+                case 0: r.ShowVolume(0.64f, false, null); break;
                 case 1: r.ShowMic(true); break;
-                case 2: r.ShowMedia(media); break;
+                case 2: r.ShowVolume(0.64f, false, media); break;
                 case 3: r.ShowKbd(2, 3); break;
-                default: r.ShowFan(1, "CPU 4200  •  GPU 3900 RPM"); break;
+                default: r.ShowFan(AsusAcpi.FanTurbo, "CPU 4200  •  GPU 3900 RPM"); break;
             }
         }
 

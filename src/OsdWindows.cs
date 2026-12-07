@@ -85,9 +85,8 @@ namespace NovaHUD
             Native.RegisterShellHookWindow(Handle);
         }
 
-        public void ShowVolume(float level, bool muted) { bool was = r.Visible; r.ShowVolume(level, muted); Go(was); }
+        public void ShowVolume(float level, bool muted, MediaInfo media) { bool was = r.Visible; r.ShowVolume(level, muted, media); Go(was); }
         public void ShowMic(bool muted) { bool was = r.Visible; r.ShowMic(muted); Go(was); }
-        public void ShowMedia(MediaInfo m) { bool was = r.Visible; r.ShowMedia(m); Go(was); }
         public void ShowKbd(int lvl, int max) { bool was = r.Visible; r.ShowKbd(lvl, max); Go(was); }
         public void ShowFan(int mode, string sub) { bool was = r.Visible; r.ShowFan(mode, sub); Go(was); }
 
@@ -130,9 +129,9 @@ namespace NovaHUD
             float dt = (float)Math.Min(0.05, now - lastT); lastT = now;
             r.Update(dt);
             if (!r.Visible) { timer.Stop(); Hide(); return; }
-            int w = r.Bmp.Width;
+            int w = r.Bmp.Width, h = r.Bmp.Height;
             r.Render();
-            if (r.Bmp.Width != w) Place();   // görünüm değişti (ör. macOS kare)
+            if (r.Bmp.Width != w || r.Bmp.Height != h) Place();   // boyut değişti (medya satırı, macOS kare)
             Frame();
         }
 

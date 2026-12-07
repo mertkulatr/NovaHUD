@@ -20,7 +20,7 @@ namespace NovaHUD
         RectangleF P = new RectangleF(16, 16, 328, 72);
 
         readonly Settings cfg;
-        readonly Font fLabel, fLabelBig, fNum, fNumBig, fNumSmall, fStatus, fMono, fMedia, fArtist;
+        readonly Font fLabel, fLabelBig, fNum, fNumBig, fNumSmall, fStatus, fMono, fMedia, fArtist, fMediaSm;
         readonly Random rnd = new Random();
 
         public Bitmap Bmp { get; private set; }
@@ -35,6 +35,9 @@ namespace NovaHUD
 
         // medya / klavye / fan durumu
         MediaInfo media = new MediaInfo();
+        MediaInfo vm;              // ses göstergesinde gösterilen medya (yoksa null)
+        double mediaAt = -100;     // medya satırı son değiştiğinde (kayan yazı ve süre için)
+        string vmKey;
         float kbdShown, kbdTarget, spin;
         int kbdLvl, kbdMax = 3, fanMode = -1;
         string fanSub;
@@ -51,16 +54,22 @@ namespace NovaHUD
             fMono = Gfx.Px(Gfx.Mono, 10.5f);
             fMedia = Gfx.Px(Gfx.Head, 18);
             fArtist = Gfx.Px(Gfx.Body, 12.5f);
+            fMediaSm = Gfx.Px(Gfx.Head, 15);
             InitSkinFonts();
             SetScale(scale);
         }
 
+        bool HasRow { get { return Mode == MVolume && vm != null; } }
+        public float LogicalHeight { get { return LH; } }
+
         public void SetScale(float s)
         {
-            float w = cfg.Skin == 4 ? 220 : 360, h = cfg.Skin == 4 ? 220 : 104;
+            bool mac = cfg.Skin == 4;
+            float extra = HasRow ? (mac ? 56 : 48) : 0;
+            float w = mac ? 220 : 360, h = (mac ? 220 : 104) + extra;
             if (Bmp != null && Math.Abs(s - Scale) < 0.001f && w == LW && h == LH) return;
             Scale = s; LW = w; LH = h;
-            P = cfg.Skin == 4 ? new RectangleF(14, 14, 192, 192) : new RectangleF(16, 16, 328, 72);
+            P = mac ? new RectangleF(14, 14, 192, 192 + extra) : new RectangleF(16, 16, 328, 72 + extra);
             if (Bmp != null) Bmp.Dispose();
             Bmp = new Bitmap((int)Math.Ceiling(LW * s), (int)Math.Ceiling(LH * s), PixelFormat.Format32bppArgb);
         }
@@ -68,7 +77,7 @@ namespace NovaHUD
         public void Dispose()
         {
             if (Bmp != null) Bmp.Dispose();
-            foreach (var f in new[] { fLabel, fLabelBig, fNum, fNumBig, fNumSmall, fStatus, fMono, fMedia, fArtist }) f.Dispose();
+            foreach (var f in new[] { fLabel, fLabelBig, fNum, fNumBig, fNumSmall, fStatus, fMono, fMedia, fArtist, fMediaSm }) f.Dispose();
             DisposeSkinFonts();
         }
 
@@ -84,9 +93,13 @@ namespace NovaHUD
             Mode = m;
         }
 
-        public void ShowVolume(float lvl, bool muted)
+        /// m: o an çalan medya (yoksa null) — ses göstergesinin altında satır olarak gösterilir
+        public void ShowVolume(float lvl, bool muted, MediaInfo m)
         {
             SwitchMode(MVolume);
+            string key = m == null ? null : m.Key + m.Playing;
+            if (key != vmKey) { mediaAt = time; vmKey = key; }
+            vm = m;
             if (shown < 0) shown = lvl;
             if (!Visible) muteA = muted ? 1 : 0;
             target = lvl; volMuted = muted; bump = 1;
@@ -146,7 +159,7 @@ namespace NovaHUD
             spin += dt * FanSpeed(fanMode);
             if (!Visible) return;
             double dur = cfg.Duration / 10.0;
-            if (Mode == MMedia) dur = Math.Max(dur, 4.5);
+            if (Mode == MVolume && vm != null && time - mediaAt < 1) dur = Math.Max(dur, 4.5);
             if (!Hiding && time - showAt > dur) Hiding = true;
             Appear = Hiding ? Math.Max(0, Appear - dt / 0.3f) : Math.Min(1, Appear + dt / 0.38f);
             float k = 1 - (float)Math.Exp(-dt * 14);
@@ -163,7 +176,7 @@ namespace NovaHUD
             if (Hiding && Appear <= 0) Visible = false;
         }
 
-        static float FanSpeed(int m) { return m == 2 ? 200 : (m == 1 ? 1300 : (m == 0 ? 600 : 800)); }
+        static float FanSpeed(int m) { return m == AsusAcpi.FanSilent ? 200 : (m == AsusAcpi.FanTurbo ? 1300 : (m == AsusAcpi.FanBalanced ? 600 : 800)); }
 
         // ---------- Çizim ----------
         public void Render()
@@ -209,7 +222,7 @@ namespace NovaHUD
                 DrawPanelBack(g, eA);
                 switch (Mode)
                 {
-                    case MVolume: DrawVolume(g, ca, cb, cf); break;
+                    case MVolume: DrawVolume(g, ca, cb, cf); if (HasRow) MediaRow(g, Color.White, Dim, Gfx.A(Color.White, 0.09f), fMediaSm, fArtist, cf, true); break;
                     case MMic: DrawMic(g, cf); break;
                     case MMedia: DrawMediaGaming(g, cf); break;
                     case MKbd: DrawKbdGaming(g, ca, cb, cf); break;
@@ -223,10 +236,10 @@ namespace NovaHUD
         {
             switch (m)
             {
-                case 2: return Color.FromArgb(0, 190, 255);
-                case 0: return Color.FromArgb(46, 229, 157);
-                case 1: return Color.FromArgb(255, 59, 59);
-                case 3: return Color.FromArgb(180, 100, 255);
+                case AsusAcpi.FanSilent: return Color.FromArgb(0, 190, 255);
+                case AsusAcpi.FanBalanced: return Color.FromArgb(46, 229, 157);
+                case AsusAcpi.FanTurbo: return Color.FromArgb(255, 59, 59);
+                case AsusAcpi.FanManual: return Color.FromArgb(180, 100, 255);
                 default: return Color.FromArgb(150, 160, 180);
             }
         }

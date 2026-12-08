@@ -386,8 +386,11 @@ namespace NovaHUD
             var step = Slider(p, new Rectangle(0, 116, 420, 34), 1, 10, cfg.Step, v => "%" + v, v => cfg.Step = v, 0);
             Sec(p, "SESSİZ RENGİ", 0, 172, 300);
             var mc = ColorBtn(p, new Rectangle(0, 198, 200, 38), "Sessiz rengi", cfg.MuteColor, v => cfg.MuteColor = v, 0);
-            Hint(p, "Ses tuşlarına her basışta ses, seçtiğiniz adım kadar değişir. Tuşu basılı tutarsanız sürekli değişir. " +
-                    "Gösterge stilleri Gaming görünümünde kullanılır; diğer görünümlerin kendi tasarımı vardır.", 0, 254, 640, 48);
+            Sec(p, "WINDOWS GÖSTERGESİ", 0, 254, 300);
+            Toggle(p, new Rectangle(0, 280, CW, 30), "Windows'un kendi ses göstergesini tamamen gizle (yalnızca NovaHUD görünsün)", cfg.HideWinOsd, v => cfg.HideWinOsd = v, 0);
+            Toggle(p, new Rectangle(0, 314, CW, 30), "Ses başka bir yerden değişince de göster (ör. tepsideki ses kaydırıcısı)", cfg.ExtVolOsd, v => cfg.ExtVolOsd = v, 0);
+            Hint(p, "Gizleme Windows'un parlaklık göstergesini de kapatır; NovaHUD kapanınca Windows göstergesi geri gelir. " +
+                    "Gösterge stilleri Gaming görünümünde kullanılır.", 0, 356, CW, 44);
             syncs.Add(() => { st.SetSilently(cfg.VolStyle); step.SetSilently(cfg.Step); mc.Value = cfg.MuteColor; });
         }
 

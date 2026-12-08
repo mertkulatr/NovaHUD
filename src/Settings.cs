@@ -61,6 +61,8 @@ namespace NovaHUD
         public int[] BindVk = new int[4], BindMods = new int[4];
         public int Step = 2;
         public bool DoubleTap = true;   // ses tuşuna çift basınca parça değiştir
+        public bool HideWinOsd = true;  // Windows'un kendi ses göstergesini gizle
+        public bool ExtVolOsd = true;   // ses başka yerden değişince de göster
         public int TapMs = 320;
         public bool AppCommand = true, AsusWmi = true;
         // Görünüm
@@ -163,6 +165,8 @@ namespace NovaHUD
                         case "NextMods": s.BindMods[2] = n; break;
                         case "PrevMods": s.BindMods[3] = n; break;
                         case "DoubleTap": s.DoubleTap = on; break;
+                        case "HideWinOsd": s.HideWinOsd = on; break;
+                        case "ExtVolOsd": s.ExtVolOsd = on; break;
                         case "TapMs": s.TapMs = Clamp(n, 150, 700); break;
                         case "MicMods": s.BindMods[0] = n; break;
                         case "Step": s.Step = Clamp(n, 1, 10); break;
@@ -216,7 +220,7 @@ namespace NovaHUD
                 File.WriteAllLines(FilePath, new[] {
                     "MicVk=" + BindVk[0], "MicMods=" + BindMods[0], "PlayVk=" + BindVk[1], "PlayMods=" + BindMods[1],
                     "NextVk=" + BindVk[2], "NextMods=" + BindMods[2], "PrevVk=" + BindVk[3], "PrevMods=" + BindMods[3],
-                    "Step=" + Step, "DoubleTap=" + B(DoubleTap), "TapMs=" + TapMs,
+                    "Step=" + Step, "DoubleTap=" + B(DoubleTap), "HideWinOsd=" + B(HideWinOsd), "ExtVolOsd=" + B(ExtVolOsd), "TapMs=" + TapMs,
                     "AppCommand=" + B(AppCommand), "AsusWmi=" + B(AsusWmi),
                     "Skin=" + Skin, "Theme=" + Theme, "CustomA=" + Hex(CustomA), "CustomB=" + Hex(CustomB),
                     "Shape=" + Shape, "Glow=" + B(Glow), "Scanlines=" + B(Scanlines),

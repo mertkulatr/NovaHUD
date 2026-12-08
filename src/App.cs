@@ -76,6 +76,15 @@ namespace NovaHUD
             if (lastMic == 1) badge.SetMuted(true);
             poll.Tick += delegate
             {
+                // ses başka bir yoldan (ör. masaüstünde, tepsi kaydırıcısı) değiştiyse de göster
+                float sl; bool sm;
+                if (Audio.GetSpeaker(out sl, out sm))
+                {
+                    bool changed = lastSpk >= 0 && (Math.Abs(sl - lastSpk) > 0.004f || sm != lastSpkMute);
+                    if (changed && Cfg.ExtVolOsd && sinceStart.Elapsed.TotalMilliseconds - ourVolMs > 700)
+                        osd.ShowVolume(sl, sm, CurrentMedia);
+                    lastSpk = sl; lastSpkMute = sm;
+                }
                 int m = Audio.GetMic();
                 if (m >= 0 && lastMic >= 0 && m != lastMic)
                 {
@@ -87,6 +96,10 @@ namespace NovaHUD
             };
             poll.Start();
             StartAsusWatcher();
+            winOsdTimer = new System.Windows.Forms.Timer { Interval = 2000 };
+            winOsdTimer.Tick += delegate { if (Cfg.HideWinOsd) WinOsd.Hide(); };
+            winOsdTimer.Start();
+            ApplyWinOsd();
 
             tray.ShowBalloonTip(2500, "NovaHUD çalışıyor", "Ayarlar, görünüm ve tema seçimi için tepsi simgesine çift tıklayın.", ToolTipIcon.Info);
         }
@@ -226,9 +239,40 @@ namespace NovaHUD
         public void PreviewFan() { if (HasAsus) osd.ShowFan(FanMode(), FanText()); }
         public int CurrentPerf { get { return lastPerf; } }
         public int CurrentKbd { get { return lastKbd; } }
+        // ---------- Windows'un kendi ses göstergesi ----------
+        System.Windows.Forms.Timer winOsdTimer;
+        float lastSpk = -1; bool lastSpkMute; double ourVolMs = -10000;
+        bool winOsdApplied;
+
+        void ApplyWinOsd()
+        {
+            if (winOsdTimer == null) return;
+            if (!Cfg.HideWinOsd)
+            {
+                if (winOsdApplied) { WinOsd.Restore(); winOsdApplied = false; Log("Windows ses göstergesi geri getirildi"); }
+                return;
+            }
+            winOsdApplied = true;
+            if (WinOsd.Hide()) { Log("Windows ses göstergesi gizlendi"); return; }
+            // pencere henüz yok: sesi bir artırıp azaltarak oluştur, sonra eski sese dön ve gizle
+            float lvl; bool mute;
+            bool had = Audio.GetSpeaker(out lvl, out mute);
+            ourVolMs = sinceStart.Elapsed.TotalMilliseconds + 800;
+            WinOsd.CreateAndHide();
+            var t = new System.Windows.Forms.Timer { Interval = 400 };
+            t.Tick += delegate
+            {
+                t.Stop(); t.Dispose();
+                if (had) Audio.SetSpeaker(lvl, mute);
+                Log(WinOsd.Hide() ? "Windows ses göstergesi gizlendi" : "Windows ses göstergesi penceresi bulunamadı");
+            };
+            t.Start();
+        }
+
         void OnSettingsChanged()
         {
             UI.A = Cfg.UiA; UI.B = Cfg.UiB;
+            ApplyWinOsd();
             badge.Refresh2();
             RefreshIcon();
         }
@@ -313,6 +357,7 @@ namespace NovaHUD
             {
                 int msg = wParam.ToInt32();
                 var k = (Native.KBDLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Native.KBDLLHOOKSTRUCT));
+                if (k.dwExtraInfo == (IntPtr)(long)WinOsd.Marker.ToUInt64()) return Native.CallNextHookEx(hook, nCode, wParam, lParam); // kendi gönderdiğimiz tuş
                 int vk = (int)k.vkCode;
                 bool down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
                 bool up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
@@ -433,6 +478,7 @@ namespace NovaHUD
         {
             float lvl; bool mute;
             if (!Audio.GetSpeaker(out lvl, out mute)) return;
+            ourVolMs = sinceStart.Elapsed.TotalMilliseconds;
             if (dir == 0)
             {
                 mute = !mute;
@@ -552,6 +598,7 @@ namespace NovaHUD
             if (hook != IntPtr.Zero) Native.UnhookWindowsHookEx(hook);
             try { if (asusWatcher != null) { asusWatcher.Stop(); asusWatcher.Dispose(); } } catch { }
             poll.Stop(); hwPoll.Stop(); Media.Stop();
+            if (winOsdTimer != null) { winOsdTimer.Stop(); if (winOsdApplied) WinOsd.Restore(); }
             tray.Visible = false;
             tray.Dispose();
             if (settingsForm != null && !settingsForm.IsDisposed) settingsForm.Close();

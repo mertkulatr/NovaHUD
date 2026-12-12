@@ -89,6 +89,31 @@ namespace NovaHUD
         public void ShowMic(bool muted) { bool was = r.Visible; r.ShowMic(muted); Go(was); }
         public void ShowKbd(int lvl, int max) { bool was = r.Visible; r.ShowKbd(lvl, max); Go(was); }
         public void ShowFan(int mode, string sub) { bool was = r.Visible; r.ShowFan(mode, sub); Go(was); }
+        public void ShowLock(int key, bool on) { bool was = r.Visible; r.ShowLock(key, on); Go(was); }
+
+        /// Medya butonuna tıklandı: 0 önceki, 1 oynat/duraklat, 2 sonraki
+        public event Action<int> MediaButton;
+        int px, py;           // pencerenin ekrandaki son konumu
+        bool clickable;
+
+        PointF ToLogical(int sx, int sy) { return new PointF((sx - px) / r.Scale, (sy - py) / r.Scale); }
+
+        /// Fareyi izler: gösterge üzerindeyse açık kalır; medya butonları görünürken tıklanabilir olur
+        void TrackMouse()
+        {
+            var c = Cursor.Position;
+            var lp = ToLogical(c.X, c.Y);
+            bool inside = r.Visible && cfg.HoverKeep && r.InPanel(lp);
+            r.Hover = inside; r.Mouse = lp;
+            bool want = inside && cfg.MediaButtons && r.MediaButtonsActive;
+            if (want != clickable)
+            {
+                clickable = want;
+                int ex = Native.GetWindowLong(Handle, -20);
+                Native.SetWindowLong(Handle, -20, want ? ex & ~0x20 : ex | 0x20);   // WS_EX_TRANSPARENT
+            }
+            Cursor = want && r.HitButton(lp) >= 0 ? Cursors.Hand : Cursors.Default;
+        }
 
         void Go(bool wasVisible)
         {
@@ -120,15 +145,17 @@ namespace NovaHUD
         void Frame()
         {
             int off = (int)(r.OffsetY * r.Scale) * (cfg.Position == 0 ? 1 : -1);
-            Push(r.Bmp, bx, by + off, r.Opacity);
+            px = bx; py = by + off;
+            Push(r.Bmp, px, py, r.Opacity);
         }
 
         void Tick(object s, EventArgs e)
         {
             double now = sw.Elapsed.TotalSeconds;
             float dt = (float)Math.Min(0.05, now - lastT); lastT = now;
+            TrackMouse();
             r.Update(dt);
-            if (!r.Visible) { timer.Stop(); Hide(); return; }
+            if (!r.Visible) { r.Hover = false; TrackMouse(); timer.Stop(); Hide(); return; }
             int w = r.Bmp.Width, h = r.Bmp.Height;
             r.Render();
             if (r.Bmp.Width != w || r.Bmp.Height != h) Place();   // boyut değişti (medya satırı, macOS kare)
@@ -137,6 +164,14 @@ namespace NovaHUD
 
         protected override void WndProc(ref Message m)
         {
+            if (m.Msg == 0x21) { m.Result = new IntPtr(3); return; }   // WM_MOUSEACTIVATE → MA_NOACTIVATE
+            if (m.Msg == 0x201 && clickable)                              // WM_LBUTTONDOWN
+            {
+                long lp = m.LParam.ToInt64();
+                int i = r.HitButton(ToLogical(px + (short)(lp & 0xFFFF), py + (short)((lp >> 16) & 0xFFFF)));
+                if (i >= 0) { r.Press(i); if (MediaButton != null) MediaButton(i); }
+                return;
+            }
             if (shellMsg != 0 && m.Msg == shellMsg && m.WParam.ToInt64() == 12 /*HSHELL_APPCOMMAND*/)
             {
                 int cmd = (int)((m.LParam.ToInt64() >> 16) & 0x0FFF);

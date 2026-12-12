@@ -165,6 +165,51 @@ namespace NovaHUD
             g.Restore(st);
         }
 
+        /// Tuş başlığı simgesi: Caps (⇪ ok), Num (1), Scroll (S); sağ üstteki ışık onA ile yanar
+        void LockGlyph(Graphics g, float cx, float cy, Color col, float cf, float sc, int key, float onA)
+        {
+            var st = g.Save();
+            g.TranslateTransform(cx, cy); g.ScaleTransform(sc, sc);
+            using (var p = Gfx.Round(new RectangleF(-12, -11, 24, 22), 4))
+            using (var pen = new Pen(Gfx.A(col, cf), 2)) g.DrawPath(pen, p);
+            if (key == 0)
+            {
+                var arrow = new[] { new PointF(0, -6.5f), new PointF(6, 0), new PointF(2.6f, 0), new PointF(2.6f, 3.5f),
+                                    new PointF(-2.6f, 3.5f), new PointF(-2.6f, 0), new PointF(-6, 0) };
+                using (var b = new SolidBrush(Gfx.A(col, cf * (0.35f + 0.65f * onA)))) g.FillPolygon(b, arrow);
+                using (var pen = new Pen(Gfx.A(col, cf), 1.5f) { LineJoin = LineJoin.Round }) g.DrawPolygon(pen, arrow);
+                using (var b = new SolidBrush(Gfx.A(col, cf))) g.FillRectangle(b, -2.6f, 5.2f, 5.2f, 1.8f);
+            }
+            else
+            {
+                string s = key == 1 ? "1" : "S";
+                float w = Gfx.Measure(g, s, fKey);
+                using (var b = new SolidBrush(Gfx.A(col, cf))) Gfx.Text(g, s, fKey, b, -w / 2 - 0.5f, -9.5f);
+            }
+            float lr = 2.4f;
+            if (onA > 0.01f)
+                using (var b = new SolidBrush(Gfx.A(LockColor, 0.3f * onA * cf))) g.FillEllipse(b, 6.5f - lr * 2, -7.5f - lr * 2, lr * 4, lr * 4);
+            using (var b = new SolidBrush(Gfx.A(Gfx.Mix(Color.FromArgb(90, 90, 100), LockColor, onA), cf))) g.FillEllipse(b, 6.5f - lr, -7.5f - lr, lr * 2, lr * 2);
+            g.Restore(st);
+        }
+
+        /// Medya kontrol simgesi: 0 önceki, 1 oynat/duraklat, 2 sonraki
+        static void TransportGlyph(Graphics g, int kind, float cx, float cy, float s, Color col, bool playing)
+        {
+            using (var b = new SolidBrush(col))
+            {
+                if (kind == 1)
+                {
+                    if (playing) { g.FillRectangle(b, cx - s * 0.75f, cy - s, s * 0.55f, s * 2); g.FillRectangle(b, cx + s * 0.2f, cy - s, s * 0.55f, s * 2); }
+                    else g.FillPolygon(b, new[] { new PointF(cx - s * 0.6f, cy - s), new PointF(cx + s, cy), new PointF(cx - s * 0.6f, cy + s) });
+                    return;
+                }
+                float d = kind == 0 ? -1 : 1, bx = cx + d * s * 0.85f;
+                g.FillPolygon(b, new[] { new PointF(cx - d * s * 0.85f, cy - s * 0.9f), new PointF(bx, cy), new PointF(cx - d * s * 0.85f, cy + s * 0.9f) });
+                g.FillRectangle(b, d < 0 ? bx - s * 0.4f : bx, cy - s * 0.9f, s * 0.4f, s * 1.8f);
+            }
+        }
+
         bool DrawArt(Graphics g, RectangleF r, float radius, Color border, float cf)
         {
             if (Mode != MMedia || !cfg.MediaArt || media.Art == null) return false;
@@ -246,6 +291,32 @@ namespace NovaHUD
             DrawLed(g, Gfx.Clamp01(kbdShown), ca, cb, cf, kbdMax, 1);
         }
 
+        void DrawLockGaming(Graphics g, float cf)
+        {
+            Color col = Gfx.Mix(Dim, LockColor, lockA);
+            IconBox(g, col, cf);
+            LockGlyph(g, ICX, CY, Color.White, cf, 1f + 0.08f * bump, lockKey, lockA);
+            Label(g, LockName(lockKey).ToUpper(Tr), cf);
+            float ta = Gfx.EaseOut(textA);
+            using (var b = new SolidBrush(Gfx.A(Gfx.Mix(Color.White, col, 0.75f), cf * ta)))
+                Gfx.Text(g, lockOn ? "AÇIK" : "KAPALI", fStatus, b, X0 - (1 - ta) * 14, 39);
+
+            // sağda kayan anahtar
+            var sr = new RectangleF(X1 - 44, 22, 44, 20);
+            using (var p = Gfx.Round(sr, 10))
+            {
+                using (var b = new SolidBrush(Gfx.A(col, (0.12f + 0.3f * lockA) * cf))) g.FillPath(b, p);
+                using (var pen = new Pen(Gfx.A(col, 0.85f * cf), 1.4f)) g.DrawPath(pen, p);
+            }
+            float kx = sr.X + 10 + 24 * Gfx.EaseInOut(lockA), kr = 7 * (1 + 0.12f * bump);
+            if (cfg.Glow && lockA > 0.01f)
+                using (var b = new SolidBrush(Gfx.A(LockColor, 0.3f * lockA * cf))) g.FillEllipse(b, kx - kr - 3, sr.Y + 10 - kr - 3, kr * 2 + 6, kr * 2 + 6);
+            using (var b = new SolidBrush(Gfx.A(Gfx.Mix(Color.FromArgb(200, 205, 215), Color.White, lockA), cf))) g.FillEllipse(b, kx - kr, sr.Y + 10 - kr, kr * 2, kr * 2);
+
+            string sample = lockKey == 0 ? (lockOn ? "ABC" : "abc") : lockKey == 1 ? (lockOn ? "123" : "← ↑ →") : (lockOn ? "KAYDIRMA" : "—");
+            TextIn(g, sample, fMono, Gfx.A(Dim, 0.85f * cf * ta), new RectangleF(X0 + 80, 62, X1 - X0 - 80, 16), EllR);
+        }
+
         void DrawFanGaming(Graphics g, float cf)
         {
             Color fc = FanColor(fanMode);
@@ -295,6 +366,10 @@ namespace NovaHUD
                     glyph = 3; cHead = "Klavye Işığı"; cTitle = "Klavye ışığı"; cOff = kbdLvl == 0;
                     cValue = kbdLvl == 0 ? "Kapalı" : "Seviye " + kbdLvl + "/" + kbdMax; cLevel = Gfx.Clamp01(kbdShown); cSegs = kbdMax;
                     break;
+                case MLock:
+                    glyph = 5; cHead = LockName(lockKey); cTitle = cHead; cValue = lockOn ? "Açık" : "Kapalı";
+                    cSub = lockKey == 0 ? (lockOn ? "Büyük harfler" : "Küçük harfler") : lockKey == 1 ? (lockOn ? "Sayı tuşları" : "Yön tuşları") : null;
+                    break;
                 default:
                     glyph = 4; cHead = "Fan Modu"; cTitle = "Fan modu"; cValue = AsusAcpi.PerfName(fanMode);
                     cSub = cfg.FanRpm ? fanSub : null; cLevel = Intensity(fanMode) / 3f; cSegs = 3;
@@ -310,6 +385,7 @@ namespace NovaHUD
                 case 1: MicGlyph(g, cx, cy, sc, cf, micA, off, col, gap); break;
                 case 2: NoteGlyph(g, cx, cy, col, cf, sc); break;
                 case 3: KeyboardGlyph(g, cx, cy + 2 * sc, col, cf, sc, kbdShown); break;
+                case 5: LockGlyph(g, cx, cy, col, cf, sc, lockKey, lockA); break;
                 default: FanGlyph(g, cx, cy, col, cf, sc, spin); break;
             }
         }
@@ -367,7 +443,10 @@ namespace NovaHUD
                 using (var pen = new Pen(Gfx.A(m.Brand, (gaming ? 0.8f : 0.35f) * cf), 1.2f)) g.DrawPath(pen, path);
             }
 
-            float eqW = 18, tx = ar.Right + 10, tw = x1 - eqW - 8 - tx;
+            float hb = Gfx.EaseOut(hoverA), b0 = MediaButton(0).X;
+            float eqW = 18, tx = ar.Right + 10, tw = (mac ? x1 - eqW - 8 : Gfx.Lerp(x1 - eqW - 8, b0 - 8, hb)) - tx;
+            float cf0 = cf;
+            if (mac) cf *= 1 - hb * 0.999f;   // macOS: yazı yerini butonlara bırakır
             float w = Gfx.Measure(g, m.Title, ft);
             g.SetClip(new RectangleF(tx, top - 3, tw, h / 2 + 5), CombineMode.Intersect);
             using (var b = new SolidBrush(Mul(text, cf)))
@@ -385,15 +464,40 @@ namespace NovaHUD
             TextIn(g, sub, fs, Mul(dim, cf), new RectangleF(tx, top + h / 2 + 1, tw, h / 2), Ell);
 
             float ex = x1 - eqW + 2, eb = top + h / 2 + 7;
-            using (var b = new SolidBrush(Gfx.A(m.Brand, cf)))
+            if (hb < 0.99f)
+                using (var b = new SolidBrush(Gfx.A(m.Brand, cf * (1 - hb))))
+                {
+                    if (m.Playing)
+                        for (int i = 0; i < 4; i++)
+                        {
+                            float bh = 3 + 10 * Math.Abs((float)Math.Sin(time * (6 + i * 1.7) + i));
+                            g.FillRectangle(b, ex + i * 4.5f, eb - bh, 3, bh);
+                        }
+                    else { g.FillRectangle(b, ex + 2, eb - 12, 3.5f, 12); g.FillRectangle(b, ex + 9, eb - 12, 3.5f, 12); }
+                }
+            if (hb > 0.01f) MediaButtons(g, text, m, gaming, cf0 * hb);
+        }
+
+        /// Fare üzerindeyken çıkan önceki / oynat-duraklat / sonraki butonları
+        void MediaButtons(Graphics g, Color text, MediaInfo m, bool gaming, float a)
+        {
+            int over = Hover ? HitButton(Mouse) : -1;
+            for (int i = 0; i < 3; i++)
             {
-                if (m.Playing)
-                    for (int i = 0; i < 4; i++)
-                    {
-                        float bh = 3 + 10 * Math.Abs((float)Math.Sin(time * (6 + i * 1.7) + i));
-                        g.FillRectangle(b, ex + i * 4.5f, eb - bh, 3, bh);
-                    }
-                else { g.FillRectangle(b, ex + 2, eb - 12, 3.5f, 12); g.FillRectangle(b, ex + 9, eb - 12, 3.5f, 12); }
+                var r = MediaButton(i);
+                float pr = i == pressIdx ? pressA : 0, hv = i == over ? 1 : 0;
+                float k = 1 - 0.08f * pr;
+                var rr = new RectangleF(r.X + r.Width * (1 - k) / 2, r.Y + r.Height * (1 - k) / 2, r.Width * k, r.Height * k);
+                using (var path = gaming ? Gfx.Chamfer4(rr, 5) : Gfx.Round(rr, cfg.Skin == 4 ? rr.Height / 2 : 5))
+                {
+                    Color fill = gaming || i == 1 ? m.Brand : text;
+                    float fa = (i == 1 ? 0.22f : 0.08f) + 0.16f * hv + 0.3f * pr;
+                    using (var b = new SolidBrush(Gfx.A(fill, Math.Min(1, fa) * a))) g.FillPath(b, path);
+                    if (gaming || hv > 0)
+                        using (var pen = new Pen(Gfx.A(gaming ? m.Brand : text, (0.35f + 0.5f * hv) * a), 1.2f)) g.DrawPath(pen, path);
+                }
+                float s = (i == 1 ? 6.2f : 5f) * (1 + 0.1f * hv);
+                TransportGlyph(g, i, r.X + r.Width / 2, r.Y + r.Height / 2, s, Mul(text, a), m.Playing);
             }
         }
 
@@ -633,6 +737,7 @@ namespace NovaHUD
                 case MMic: main = "Mikrofon " + cValue.ToLower(Tr); sub = null; break;
                 case MMedia: main = cTitle; sub = cSub; break;
                 case MKbd: main = cTitle; sub = cValue; break;
+                case MLock: main = cTitle + " " + cValue.ToLower(Tr); sub = cSub; break;
                 default: main = "Fan: " + cValue; sub = cSub; break;
             }
             TextIn(g, main, fMacT, Gfx.A(white, cf), new RectangleF(P.X + 12, P.Y + 124, P.Width - 24, 20), EllC);

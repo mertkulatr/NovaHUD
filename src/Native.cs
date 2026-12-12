@@ -188,5 +188,8 @@ namespace NovaHUD
         [DllImport("user32.dll")] public static extern bool ReleaseCapture();
         [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
         [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+        [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int idx);
+        [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr h, int idx, int val);
+        [DllImport("user32.dll")] public static extern short GetKeyState(int vk);
     }
 }

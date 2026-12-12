@@ -421,12 +421,14 @@ namespace NovaHUD
             Toggle(p, new Rectangle(0, 160, 420, 30), "Kapak görselini göster", cfg.MediaArt, v => cfg.MediaArt = v, 2);
             Toggle(p, new Rectangle(0, 194, CW, 30), "Medya tuşlarına basınca göster (oynat / duraklat, sonraki, önceki)", cfg.MediaKeys, v => cfg.MediaKeys = v, 2);
 
-            Sec(p, "SES TUŞLARINA ÇİFT BASMA", 0, 240, 400);
-            Toggle(p, new Rectangle(0, 266, CW, 30), "Ses açma tuşuna çift bas: sonraki parça  •  Ses kısma tuşuna çift bas: önceki parça", cfg.DoubleTap, v => cfg.DoubleTap = v, 0);
-            Hint(p, "Çift basma süresi", 0, 312, 150, 22);
-            Slider(p, new Rectangle(150, 304, 400, 34), 150, 700, cfg.TapMs, v => v + " ms", v => cfg.TapMs = v, 0);
+            Toggle(p, new Rectangle(0, 228, CW, 30), "Fare göstergenin üzerine gelince önceki / oynat-duraklat / sonraki butonlarını göster", cfg.MediaButtons, v => cfg.MediaButtons = v, 2);
+
+            Sec(p, "SES TUŞLARINA ÇİFT BASMA", 0, 274, 400);
+            Toggle(p, new Rectangle(0, 300, CW, 30), "Ses açma tuşuna çift bas: sonraki parça  •  Ses kısma tuşuna çift bas: önceki parça", cfg.DoubleTap, v => cfg.DoubleTap = v, 0);
+            Hint(p, "Çift basma süresi", 0, 346, 150, 22);
+            Slider(p, new Rectangle(150, 338, 400, 34), 150, 700, cfg.TapMs, v => v + " ms", v => cfg.TapMs = v, 0);
             Hint(p, "Medya için başka tuşlar da atayabilirsiniz: Ayarlar → Tuşlar. Desteklenenler: YouTube, Spotify, Twitch, Kick, Netflix, Disney+, SoundCloud, " +
-                    "BluTV, Exxen, VLC ve Windows'a medya bilgisi gönderen diğer uygulamalar.", 0, 350, CW, 50);
+                    "BluTV, Exxen, VLC ve Windows'a medya bilgisi gönderen diğer uygulamalar.", 0, 384, CW, 50);
         }
         void BuildKbd(Panel p)
         {
@@ -437,7 +439,8 @@ namespace NovaHUD
                             : "Desteklenen klavye ışığı bulunamadı (şu an ASUS laptoplar destekleniyor)" };
             p.Controls.Add(hw);
 
-            Toggle(p, new Rectangle(0, 80, 400, 30), "Klavye ışığı değişince göstergeyi göster", cfg.KbdOsd, v => cfg.KbdOsd = v, 3);
+            Toggle(p, new Rectangle(0, 80, 380, 30), "Klavye ışığı değişince göstergeyi göster", cfg.KbdOsd, v => cfg.KbdOsd = v, 3);
+            Toggle(p, new Rectangle(390, 80, 306, 30), "Caps Lock / Num Lock uyarısı", cfg.LockOsd, v => cfg.LockOsd = v, 5);
 
             Sec(p, "PARLAKLIK", 0, 124, 300);
             kbdChips = new GChips("Kapalı", "1", "2", "3") { Font = UI.F(9.5f, true), Bounds = new Rectangle(0, 150, 420, 36), Enabled = asus };
@@ -538,6 +541,7 @@ namespace NovaHUD
             auto.SetSilently(Settings.AutoStart);
             auto.CheckedChanged += delegate { try { Settings.AutoStart = auto.Checked; } catch { } };
             p.Controls.Add(auto);
+            Toggle(p, new Rectangle(280, 244, 416, 30), "Fare üzerindeyken gösterge kaybolmasın", cfg.HoverKeep, v => cfg.HoverKeep = v, 0);
 
             var reset = new GButton { Text = "Görünümü varsayılana döndür", Glyph = "", Font = UI.F(9.5f, true), Bounds = new Rectangle(0, 290, 270, 38) };
             reset.Click += delegate
@@ -549,7 +553,7 @@ namespace NovaHUD
             };
             p.Controls.Add(reset);
             Hint(p, "Medya süresi: şarkı / video göstergesi, uzun başlıkların kayabilmesi için en az 4,5 saniye ekranda kalır.", 0, 344, CW, 22);
-            var ver = new Label { Text = Settings.AppName + " v2.0  •  github.com/mertkulatr", ForeColor = UI.Dim, BackColor = Color.Transparent, Font = UI.F(8.5f, false), AutoSize = true, Location = new Point(420, 300) };
+            var ver = new Label { Text = Settings.AppName + " v2.2  •  github.com/mertkulatr", ForeColor = UI.Dim, BackColor = Color.Transparent, Font = UI.F(8.5f, false), AutoSize = true, Location = new Point(420, 300) };
             p.Controls.Add(ver);
         }
 

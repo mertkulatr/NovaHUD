@@ -402,7 +402,7 @@ namespace NovaHUD
         double lastT, idle;
         int step;
         float lvl = 0.46f; bool mute, mic;
-        public int DemoMode = -1; // -1 karışık, 0 ses, 1 mikrofon, 2 medya, 3 klavye, 4 fan
+        public int DemoMode = -1; // -1 karışık, 0 ses, 1 mikrofon, 2 medya, 3 klavye, 4 fan, 5 kilit tuşları
         public Func<MediaInfo> MediaSource;
         int kbd = 2, fan = 2;
         MediaInfo sample;
@@ -423,6 +423,8 @@ namespace NovaHUD
         MediaInfo VolMedia() { return cfg.MediaOn ? CurrentMedia() : null; }
         public void KbdStep() { kbd = (kbd + 1) % 4; r.ShowKbd(kbd, 3); idle = 0; }
         public void FanStep() { fan = AsusAcpi.NextPerf(fan); r.ShowFan(fan, "CPU 3400  •  GPU 3100 RPM"); idle = 0; }
+        int lockStep;
+        public void LockStep() { lockStep++; r.ShowLock((lockStep / 2) % 2, lockStep % 2 == 1); idle = 0; }
 
         MediaInfo CurrentMedia()
         {
@@ -455,6 +457,7 @@ namespace NovaHUD
                 case 2: r.ShowVolume(lvl, mute, CurrentMedia()); break;
                 case 3: r.ShowKbd(kbd, 3); break;
                 case 4: r.ShowFan(fan, "CPU 3400  •  GPU 3100 RPM"); break;
+                case 5: LockStep(); break;
                 default: r.ShowVolume(lvl, mute, VolMedia()); break;
             }
             idle = 0;
@@ -463,13 +466,14 @@ namespace NovaHUD
         void Demo()
         {
             int m = DemoMode;
-            if (m < 0) m = new[] { 0, 0, 1, 2, 0, 1, 3, 4 }[step % 8];
+            if (m < 0) m = new[] { 0, 0, 1, 2, 0, 1, 3, 4, 5 }[step % 9];
             switch (m)
             {
                 case 1: ToggleMic(); break;
                 case 2: ShowMedia(); break;
                 case 3: KbdStep(); break;
                 case 4: FanStep(); break;
+                case 5: LockStep(); break;
                 default:
                     int k = step % 3;
                     if (k == 0) VolumeStep(1); else if (k == 1) VolumeStep(-1); else if (mute) ToggleMute(); else VolumeStep(1);

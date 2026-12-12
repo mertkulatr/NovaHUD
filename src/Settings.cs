@@ -63,6 +63,9 @@ namespace NovaHUD
         public bool DoubleTap = true;   // ses tuşuna çift basınca parça değiştir
         public bool HideWinOsd = true;  // Windows'un kendi ses göstergesini gizle
         public bool ExtVolOsd = true;   // ses başka yerden değişince de göster
+        public bool LockOsd = true;     // Caps Lock / Num Lock göstergesi
+        public bool HoverKeep = true;   // fare üzerindeyken gösterge kaybolmasın
+        public bool MediaButtons = true; // fare üzerindeyken medya butonları
         public int TapMs = 320;
         public bool AppCommand = true, AsusWmi = true;
         // Görünüm
@@ -167,6 +170,9 @@ namespace NovaHUD
                         case "DoubleTap": s.DoubleTap = on; break;
                         case "HideWinOsd": s.HideWinOsd = on; break;
                         case "ExtVolOsd": s.ExtVolOsd = on; break;
+                        case "LockOsd": s.LockOsd = on; break;
+                        case "HoverKeep": s.HoverKeep = on; break;
+                        case "MediaButtons": s.MediaButtons = on; break;
                         case "TapMs": s.TapMs = Clamp(n, 150, 700); break;
                         case "MicMods": s.BindMods[0] = n; break;
                         case "Step": s.Step = Clamp(n, 1, 10); break;
@@ -221,6 +227,7 @@ namespace NovaHUD
                     "MicVk=" + BindVk[0], "MicMods=" + BindMods[0], "PlayVk=" + BindVk[1], "PlayMods=" + BindMods[1],
                     "NextVk=" + BindVk[2], "NextMods=" + BindMods[2], "PrevVk=" + BindVk[3], "PrevMods=" + BindMods[3],
                     "Step=" + Step, "DoubleTap=" + B(DoubleTap), "HideWinOsd=" + B(HideWinOsd), "ExtVolOsd=" + B(ExtVolOsd), "TapMs=" + TapMs,
+                    "LockOsd=" + B(LockOsd), "HoverKeep=" + B(HoverKeep), "MediaButtons=" + B(MediaButtons),
                     "AppCommand=" + B(AppCommand), "AsusWmi=" + B(AsusWmi),
                     "Skin=" + Skin, "Theme=" + Theme, "CustomA=" + Hex(CustomA), "CustomB=" + Hex(CustomB),
                     "Shape=" + Shape, "Glow=" + B(Glow), "Scanlines=" + B(Scanlines),

@@ -12,7 +12,7 @@ namespace NovaHUD
     /// OsdSkins.cs: medya, klavye ışığı, fan çizimleri, diğer görünümler ve simgeler.
     partial class OsdRenderer : IDisposable
     {
-        public const int MVolume = 0, MMic = 1, MMedia = 2, MKbd = 3, MFan = 4;
+        public const int MVolume = 0, MMic = 1, MMedia = 2, MKbd = 3, MFan = 4, MLock = 5;
         const float CY = 52, ICX = 50, X0 = 88, X1 = 328;
         static readonly Color Dim = Color.FromArgb(150, 156, 175);
 
@@ -20,7 +20,7 @@ namespace NovaHUD
         RectangleF P = new RectangleF(16, 16, 328, 72);
 
         readonly Settings cfg;
-        readonly Font fLabel, fLabelBig, fNum, fNumBig, fNumSmall, fStatus, fMono, fMedia, fArtist, fMediaSm;
+        readonly Font fLabel, fLabelBig, fNum, fNumBig, fNumSmall, fStatus, fMono, fMedia, fArtist, fMediaSm, fKey;
         readonly Random rnd = new Random();
 
         public Bitmap Bmp { get; private set; }
@@ -41,6 +41,12 @@ namespace NovaHUD
         float kbdShown, kbdTarget, spin;
         int kbdLvl, kbdMax = 3, fanMode = -1;
         string fanSub;
+        int lockKey; bool lockOn; float lockA;
+
+        // fare: gösterge üzerindeyken açık kalır, medya satırında butonlar çıkar
+        public bool Hover;
+        public PointF Mouse = new PointF(-1, -1);   // mantıksal koordinat
+        float hoverA, pressA; int pressIdx = -1;
 
         public OsdRenderer(Settings cfg, float scale)
         {
@@ -55,11 +61,39 @@ namespace NovaHUD
             fMedia = Gfx.Px(Gfx.Head, 18);
             fArtist = Gfx.Px(Gfx.Body, 12.5f);
             fMediaSm = Gfx.Px(Gfx.Head, 15);
+            fKey = Gfx.Px(Gfx.Head, 14);
             InitSkinFonts();
             SetScale(scale);
         }
 
         bool HasRow { get { return Mode == MVolume && vm != null; } }
+        public bool MediaButtonsActive { get { return HasRow && Visible && !Hiding && hoverA > 0.3f; } }
+
+        /// Medya satırındaki buton dikdörtgeni (0 önceki, 1 oynat/duraklat, 2 sonraki), mantıksal koordinat
+        RectangleF MediaButton(int i)
+        {
+            bool mac = cfg.Skin == 4;
+            float top = mac ? P.Y + 196 : 96, h = mac ? 38 : 34, x1 = P.Right - 16;
+            float bs = mac ? 30 : 28, gap = mac ? 10 : 4, w = 3 * bs + 2 * gap;
+            float x0 = mac ? P.X + 16 + h + 10 + (x1 - (P.X + 16 + h + 10) - w) / 2 : x1 - w;   // macOS: dar kart, butonlar ortada
+            float x = x0 + i * (bs + gap);
+            return new RectangleF(x, top + (h - bs) / 2, bs, bs);
+        }
+
+        /// Noktanın altındaki medya butonu (yoksa -1)
+        public int HitButton(PointF p)
+        {
+            if (!HasRow) return -1;
+            for (int i = 0; i < 3; i++) { var r = MediaButton(i); r.Inflate(2, 2); if (r.Contains(p)) return i; }
+            return -1;
+        }
+
+        public PointF ButtonCenter(int i) { var r = MediaButton(i); return new PointF(r.X + r.Width / 2, r.Y + r.Height / 2); }
+
+        public void Press(int i) { pressIdx = i; pressA = 1; showAt = time; }
+
+        /// Nokta panelin üzerinde mi (mantıksal koordinat)
+        public bool InPanel(PointF p) { var r = P; r.Inflate(6, 6); return r.Contains(p); }
         public float LogicalHeight { get { return LH; } }
 
         public void SetScale(float s)
@@ -77,7 +111,7 @@ namespace NovaHUD
         public void Dispose()
         {
             if (Bmp != null) Bmp.Dispose();
-            foreach (var f in new[] { fLabel, fLabelBig, fNum, fNumBig, fNumSmall, fStatus, fMono, fMedia, fArtist, fMediaSm }) f.Dispose();
+            foreach (var f in new[] { fLabel, fLabelBig, fNum, fNumBig, fNumSmall, fStatus, fMono, fMedia, fArtist, fMediaSm, fKey }) f.Dispose();
             DisposeSkinFonts();
         }
 
@@ -135,6 +169,20 @@ namespace NovaHUD
             Trigger();
         }
 
+        /// key: 0 Caps Lock, 1 Num Lock, 2 Scroll Lock
+        public void ShowLock(int key, bool on)
+        {
+            bool changed = !Visible || Mode != MLock || key != lockKey || on != lockOn;
+            if (!Visible || Mode != MLock || key != lockKey) lockA = on ? 0 : 1;
+            SwitchMode(MLock);
+            if (changed) { evT = 0; textA = 0; }
+            lockKey = key; lockOn = on; bump = 1;
+            Trigger();
+        }
+
+        public static string LockName(int k) { return k == 1 ? "Num Lock" : (k == 2 ? "Scroll Lock" : "Caps Lock"); }
+        static readonly Color LockColor = Color.FromArgb(255, 196, 0);
+
         public void ShowFan(int mode, string sub)
         {
             bool changed = !Visible || Mode != MFan || mode != fanMode;
@@ -160,6 +208,10 @@ namespace NovaHUD
             if (!Visible) return;
             double dur = cfg.Duration / 10.0;
             if (Mode == MVolume && vm != null && time - mediaAt < 1) dur = Math.Max(dur, 4.5);
+            hoverA = Gfx.Approach(hoverA, Hover && HasRow ? 1 : 0, dt / 0.18f);
+            pressA = Math.Max(0, pressA - dt / 0.35f);
+            lockA = Gfx.Approach(lockA, lockOn ? 1 : 0, dt / 0.3f);
+            if (Hover && Appear > 0.05f) { showAt = time; Hiding = false; }   // fare üzerindeyken kaybolmaz
             if (!Hiding && time - showAt > dur) Hiding = true;
             Appear = Hiding ? Math.Max(0, Appear - dt / 0.3f) : Math.Min(1, Appear + dt / 0.38f);
             float k = 1 - (float)Math.Exp(-dt * 14);
@@ -216,6 +268,7 @@ namespace NovaHUD
                     case MMic: eA = Gfx.Mix(cfg.MicOnColor, cfg.MicOffColor, micA); eB = Gfx.Mix(eA, ca, 0.4f); break;
                     case MMedia: eA = media.Brand; eB = Gfx.Mix(eA, ca, 0.5f); break;
                     case MFan: eA = FanColor(fanMode); eB = Gfx.Mix(eA, ca, 0.4f); break;
+                    case MLock: eA = Gfx.Mix(Dim, LockColor, lockA); eB = Gfx.Mix(eA, ca, 0.4f); break;
                     default: eA = ca; eB = cb; break;
                 }
 
@@ -226,6 +279,7 @@ namespace NovaHUD
                     case MMic: DrawMic(g, cf); break;
                     case MMedia: DrawMediaGaming(g, cf); break;
                     case MKbd: DrawKbdGaming(g, ca, cb, cf); break;
+                    case MLock: DrawLockGaming(g, cf); break;
                     default: DrawFanGaming(g, cf); break;
                 }
                 DrawPanelFront(g, eA, eB);
@@ -282,9 +336,9 @@ namespace NovaHUD
         {
             using (var path = PanelPath())
             {
-                if ((Mode == MMic || Mode == MFan) && evT < 0.4f)
+                if ((Mode == MMic || Mode == MFan || Mode == MLock) && evT < 0.4f)
                 {
-                    Color fc = Mode == MFan ? FanColor(fanMode) : (micMuted ? cfg.MicOffColor : cfg.MicOnColor);
+                    Color fc = Mode == MFan ? FanColor(fanMode) : Mode == MLock ? (lockOn ? LockColor : Dim) : (micMuted ? cfg.MicOffColor : cfg.MicOnColor);
                     using (var b = new SolidBrush(Gfx.A(fc, 0.22f * (1 - evT / 0.4f)))) g.FillPath(b, path);
                 }
 

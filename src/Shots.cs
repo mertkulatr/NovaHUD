@@ -13,7 +13,8 @@ namespace NovaHUD
     static class Shots
     {
         static readonly string[] SkinNames = { "gaming", "ofis", "xp", "win7", "macos" };
-        static readonly string[] ModeNames = { "ses", "mikrofon", "ses-medya", "klavye", "fan" };
+        static readonly string[] ModeNames = { "ses", "mikrofon", "ses-medya", "klavye", "fan", "capslock", "ses-medya-fare" };
+        const int NM = 7;
 
         public static void Run(string dir)
         {
@@ -22,23 +23,23 @@ namespace NovaHUD
             var media = SampleMedia();
 
             // görünüm x mod
-            var cells = new Bitmap[5, 5];
+            var cells = new Bitmap[5, NM];
             for (int s = 0; s < 5; s++)
-                for (int m = 0; m < 5; m++)
+                for (int m = 0; m < NM; m++)
                 {
                     var cfg = new Settings { Skin = s };
-                    cells[s, m] = Render(cfg, sc, r => Trigger(r, m, media), m == 2 ? 2.4f : 0.9f);
+                    cells[s, m] = Render(cfg, sc, r => Trigger(r, m, media), m == 2 || m == 6 ? 2.4f : 0.9f);
                     cells[s, m].Save(Path.Combine(dir, SkinNames[s] + "-" + ModeNames[m] + ".png"), ImageFormat.Png);
                 }
             // tek parça özet
             int cw = 0, ch = 0;
             foreach (var b in cells) { cw = Math.Max(cw, b.Width); ch = Math.Max(ch, b.Height); }
-            using (var sheet = new Bitmap(cw * 5, ch * 5))
+            using (var sheet = new Bitmap(cw * NM, ch * 5))
             {
                 using (var g = Graphics.FromImage(sheet))
                 {
                     g.Clear(Color.FromArgb(30, 34, 44));
-                    for (int s = 0; s < 5; s++) for (int m = 0; m < 5; m++) g.DrawImage(cells[s, m], m * cw, s * ch);
+                    for (int s = 0; s < 5; s++) for (int m = 0; m < NM; m++) g.DrawImage(cells[s, m], m * cw, s * ch);
                 }
                 sheet.Save(Path.Combine(dir, "_ozet.png"), ImageFormat.Png);
             }
@@ -66,6 +67,8 @@ namespace NovaHUD
                 case 1: r.ShowMic(true); break;
                 case 2: r.ShowVolume(0.64f, false, media); break;
                 case 3: r.ShowKbd(2, 3); break;
+                case 5: r.ShowLock(0, true); break;
+                case 6: r.ShowVolume(0.64f, false, media); r.Hover = true; r.Mouse = r.ButtonCenter(1); break;
                 default: r.ShowFan(AsusAcpi.FanTurbo, "CPU 4200  •  GPU 3900 RPM"); break;
             }
         }

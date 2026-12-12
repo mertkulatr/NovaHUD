@@ -45,6 +45,7 @@ namespace NovaHUD
             UI.A = Cfg.UiA; UI.B = Cfg.UiB;
             osd = new Osd(Cfg);
             osd.AppCommand += OnAppCommand;
+            osd.MediaButton += i => SendMediaKey(i == 0 ? (byte)0xB1 : i == 1 ? (byte)0xB3 : (byte)0xB0);
             badge = new MicBadge(Cfg);
 
             RefreshIcon();
@@ -95,6 +96,10 @@ namespace NovaHUD
                 lastMic = m;
             };
             poll.Start();
+            CheckLocks();
+            lockTimer = new System.Windows.Forms.Timer { Interval = 120 };
+            lockTimer.Tick += delegate { CheckLocks(); };
+            lockTimer.Start();
             StartAsusWatcher();
             winOsdTimer = new System.Windows.Forms.Timer { Interval = 2000 };
             winOsdTimer.Tick += delegate { if (Cfg.HideWinOsd) WinOsd.Hide(); };
@@ -103,6 +108,27 @@ namespace NovaHUD
 
             tray.ShowBalloonTip(2500, "NovaHUD çalışıyor", "Ayarlar, görünüm ve tema seçimi için tepsi simgesine çift tıklayın.", ToolTipIcon.Info);
         }
+
+        // ---------- Caps Lock / Num Lock ----------
+        System.Windows.Forms.Timer lockTimer;
+        static readonly int[] LockVk = { 0x14, 0x90 };
+        readonly int[] lockState = { -1, -1 };
+
+        void CheckLocks()
+        {
+            for (int i = 0; i < LockVk.Length; i++)
+            {
+                int on = (Native.GetKeyState(LockVk[i]) & 1) != 0 ? 1 : 0;
+                if (lockState[i] >= 0 && on != lockState[i])
+                {
+                    Log(OsdRenderer.LockName(i) + ": " + (on == 1 ? "açık" : "kapalı"));
+                    if (Cfg.LockOsd) osd.ShowLock(i, on == 1);
+                }
+                lockState[i] = on;
+            }
+        }
+
+        public void PreviewLock(int i) { osd.ShowLock(i, (Native.GetKeyState(LockVk[i]) & 1) != 0); }
 
         // ---------- Medya ----------
         public MediaWatcher Media;
@@ -361,6 +387,7 @@ namespace NovaHUD
                 int vk = (int)k.vkCode;
                 bool down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
                 bool up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
+                if (up && (vk == 0x14 || vk == 0x90)) osd.BeginInvoke(new Action(CheckLocks));   // Caps / Num Lock: hemen kontrol et
 
                 // Özel tuşlar (medya/ses, F13-F24) dosyaya da yazılır; normal tuşlar yalnızca ayarlar penceresinde görünür.
                 bool special = (vk >= 0xA6 && vk <= 0xB7) || (vk >= 0x7C && vk <= 0x87) || vk == 0xFF;
@@ -598,6 +625,7 @@ namespace NovaHUD
             if (hook != IntPtr.Zero) Native.UnhookWindowsHookEx(hook);
             try { if (asusWatcher != null) { asusWatcher.Stop(); asusWatcher.Dispose(); } } catch { }
             poll.Stop(); hwPoll.Stop(); Media.Stop();
+            if (lockTimer != null) lockTimer.Stop();
             if (winOsdTimer != null) { winOsdTimer.Stop(); if (winOsdApplied) WinOsd.Restore(); }
             tray.Visible = false;
             tray.Dispose();
